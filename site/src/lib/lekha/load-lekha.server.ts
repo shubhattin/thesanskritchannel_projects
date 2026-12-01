@@ -1,4 +1,4 @@
-import { transliterate_node } from 'lipilekhika/node';
+import { transliterate_server } from '$lib/lipi.server';
 import { get_script_from_id, type script_list_type } from '@app/state/lang_list';
 import { CACHE, NO_CACHE_PARAMS } from '@app/effect/cache_loaders';
 import { resolveLekhaBySlug } from '@app/effect/lekha_registry';
@@ -111,7 +111,7 @@ async function build_lekha_entry(
     transliterate_lekha_fields([row], script_id, maybe_transliterate_list),
     renderLekhaMarkdownToHtml(row.content, {
       script,
-      lipiTransliterator: transliterate_node,
+      lipiTransliterator: transliterate_server,
       autoTransliterateContent: row.auto_transliterate_content
     })
   ]);

@@ -1,13 +1,13 @@
 import { transliterate_custom } from '@app/tools/converter';
 import { DEFAULT_SCRIPT_ID } from '../cookies';
-import { transliterate_node } from 'lipilekhika/node';
+import { transliterate_server } from '$lib/lipi.server';
 import { get_display_script_from_id } from './display-script';
 
 export { get_display_script_from_id } from './display-script';
 
 const BASE_SCRIPT = 'Devanagari';
 
-/** Node/Bun only — uses lipilekhika/node. Accepts one string or a list. */
+/** Server only — native lipilekhika with a JS fallback. Accepts one string or a list. */
 export const transliterate_for_display = async <T extends string | string[]>(
   text: T,
   script_id: number
@@ -18,7 +18,7 @@ export const transliterate_for_display = async <T extends string | string[]>(
     BASE_SCRIPT,
     get_display_script_from_id(script_id),
     undefined,
-    transliterate_node
+    transliterate_server
   );
 };
 

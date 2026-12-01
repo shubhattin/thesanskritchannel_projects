@@ -13,7 +13,8 @@ export const OPENROUTER_TEXT_MODEL_IDS = {
   'gpt-5.6-terra': 'openai/gpt-5.6-terra',
   'gpt-5.2': 'openai/gpt-5.2',
   'gpt-5.6-luna': 'openai/gpt-5.6-luna',
-  'gpt-5.6-sol': 'openai/gpt-5.6-sol'
+  'gpt-5.6-sol': 'openai/gpt-5.6-sol',
+  'gemini-4-neon': 'google/gemini-4-neon'
 } as const satisfies Record<ai_text_models_type, string>;
 
 /** Resolve OpenRouter text model via AiProvider (no $env). */
@@ -44,5 +45,6 @@ export const text_model_custom_options: TextModelCustomOptions = {
   'gpt-5.6-luna': OPENROUTER_OPENAI_LOW_REASONING_CONFIG,
   'gpt-5.6-sol': OPENROUTER_OPENAI_LOW_REASONING_CONFIG,
   'gpt-5.6-terra': OPENROUTER_OPENAI_LOW_REASONING_CONFIG,
-  'gpt-5.2': OPENROUTER_OPENAI_LOW_REASONING_CONFIG
+  'gpt-5.2': OPENROUTER_OPENAI_LOW_REASONING_CONFIG,
+  'gemini-4-neon': OPENROUTER_OPENAI_LOW_REASONING_CONFIG
 };

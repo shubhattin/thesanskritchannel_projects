@@ -2,7 +2,7 @@ import { Effect } from 'effect';
 import { protectedAdminProcedure } from '~/api/trpc_init';
 import { generateText, Output } from 'ai';
 import { z } from 'zod';
-import { DEFAULT_TEXT_AI_MODEL, text_models_enum } from './ai_types';
+import { DEFAULT_IMAGE_PROMPT_TEXT_AI_MODEL, text_models_enum } from './ai_types';
 import { format_string_text } from '~/tools/kry';
 import { CACHE } from '~/utils/cache.server/cached_loader.server';
 import { get_project_by_key, get_project_info_by_id } from '~/utils/project/list.server';
@@ -39,7 +39,7 @@ export const get_image_prompt_input_schema = z.object({
   project_key: z.string(),
   selected_text_levels: z.array(z.int().nullable()),
   index: z.int().min(0),
-  model: text_models_enum.default(DEFAULT_TEXT_AI_MODEL),
+  model: text_models_enum.default(DEFAULT_IMAGE_PROMPT_TEXT_AI_MODEL),
   custom_instruction: z.string().optional(),
   /** DB template id; null/omitted = built-in default. */
   system_prompt_template_id: z.int().nullable().optional(),

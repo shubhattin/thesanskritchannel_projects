@@ -43,7 +43,7 @@ import { get_project_info_by_id } from '~/utils/project/list.server';
 import { get_path_params } from '~/state/project_list';
 import {
   available_image_models_schema,
-  DEFAULT_TEXT_AI_MODEL,
+  DEFAULT_IMAGE_PROMPT_TEXT_AI_MODEL,
   text_models_enum
 } from '~/api/routes/ai/ai_types';
 import { get_image_prompt_func, type GetImagePromptInput } from '~/api/routes/ai/get_image_prompt';
@@ -149,7 +149,7 @@ const trigger_batch_input_schema = z.object({
   project_id: z.int(),
   selected_text_levels: z.array(z.int().nullable()),
   image_model: available_image_models_schema.default('gpt-image-2'),
-  text_model: text_models_enum.default(DEFAULT_TEXT_AI_MODEL),
+  text_model: text_models_enum.default(DEFAULT_IMAGE_PROMPT_TEXT_AI_MODEL),
   project_key: z.string(),
   /** DB template id; null/omitted = built-in default. */
   system_prompt_template_id: z.int().nullable().optional(),

@@ -13,7 +13,10 @@
     editing_mode,
     text_data_present
   } from '~/state/main_app/state.svelte';
-  import { DEFAULT_TEXT_AI_MODEL, TEXT_MODEL_LIST_INFO } from '~/api/routes/ai/ai_types';
+  import {
+    DEFAULT_IMAGE_PROMPT_TEXT_AI_MODEL,
+    TEXT_MODEL_LIST_INFO
+  } from '~/api/routes/ai/ai_types';
   import Icon from '~/tools/Icon.svelte';
   import { TiArrowBackOutline, TiArrowForwardOutline } from 'svelte-icons-pack/ti';
   import { writable } from 'svelte/store';
@@ -78,7 +81,9 @@
       : 0
   );
 
-  let selected_text_model: keyof typeof TEXT_MODEL_LIST_INFO = $state(DEFAULT_TEXT_AI_MODEL);
+  let selected_text_model: keyof typeof TEXT_MODEL_LIST_INFO = $state(
+    DEFAULT_IMAGE_PROMPT_TEXT_AI_MODEL
+  );
   let system_prompt_template_id: number | null = $state(null);
 
   const SYSTEM_PROMPT_STORAGE_KEY = 'tsc:image-system-prompt-template-id';

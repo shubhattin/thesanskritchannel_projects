@@ -122,6 +122,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                                 let not_found = error.downcast_ref::<NotFoundError>().is_some();
                                 if !not_found {
                                     eprintln!("[site] page error: {error}");
+                                    crate::posthog::capture_exception(cx, &error.to_string(), "handle", 500);
                                 }
                                 Ok(view! {
                                     (if not_found { StatusCode::NOT_FOUND } else { StatusCode::INTERNAL_SERVER_ERROR })

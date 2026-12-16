@@ -128,8 +128,6 @@ pub async fn header(cx: &Cx) -> Result<impl View> {
                                 data-slot="navigation-menu-item"
                                 data-nav-hover=""
                                 class="relative"
-                                @pointerenter=$(|e: Event| if e.pointer_type == "mouse" { tools_open.set(true) })
-                                @pointerleave=$(|e: Event| if e.pointer_type == "mouse" { tools_open.set(false) })
                             >
                                 <button
                                     type="button"
@@ -150,7 +148,7 @@ pub async fn header(cx: &Cx) -> Result<impl View> {
                                 </button>
                                 // Viewport: bits-ui renders the open item's content inside it,
                                 // below the menu, with the zoom animation.
-                                <div class="absolute start-0 top-full isolate z-50 flex justify-center pt-1.5" :hidden=$(!tools_open.get())>
+                                <div data-nav-content="" class="absolute start-0 top-full isolate z-50 flex justify-center pt-1.5" :hidden=$(!tools_open.get())>
                                     <div
                                         data-slot="navigation-menu-viewport"
                                         :data-state=$(if tools_open.get() { "open" } else { "closed" })

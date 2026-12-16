@@ -12,6 +12,7 @@ pub mod features;
 pub mod lipi;
 pub mod meta;
 pub mod pages;
+pub mod posthog;
 pub mod prefs;
 pub mod state;
 

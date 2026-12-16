@@ -10,8 +10,11 @@ import { apply_script, get_active_script, set_lang, set_script, sync_from_cookie
 import { init_input_groups, scan_lists } from './list';
 import { scan_code_blocks } from './code_copy';
 import { init_posthog } from './posthog';
+import { init_nav_menu } from './nav_menu';
 import { init_progress } from './progress';
 import { init_theme, render_theme_controls } from './theme';
+import { init_transition } from './transition';
+import { init_translation_loading } from './translation_loading';
 
 declare global {
   interface Window {
@@ -36,6 +39,9 @@ function scan() {
 function start() {
   init_theme();
   init_floating();
+  init_nav_menu();
+  init_transition();
+  init_translation_loading();
   init_dialogs();
   init_input_groups();
   init_progress(() => {

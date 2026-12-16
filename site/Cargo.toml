@@ -1,0 +1,64 @@
+[package]
+name = "tsc_site"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The Sanskrit Channel public site (Topcoat)"
+
+[dependencies]
+ammonia = "4.1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+comrak = { version = "1.4", default-features = false }
+dotenvy = "0.15"
+giallo = { version = "0.6", features = ["dump"] }
+http = "1"
+lipilekhika = "1.2"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sqlx = { version = "0.8", default-features = false, features = [
+    "chrono",
+    "json",
+    "macros",
+    "postgres",
+    "runtime-tokio",
+    "tls-rustls-ring-webpki",
+] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+topcoat = { version = "0.12.1", default-features = false, features = [
+    "asset",
+    "compression",
+    "cookie",
+    "discover",
+    "fs",
+    "icon-iconify",
+    "router",
+    "runtime",
+    "serve",
+    "tailwind",
+    "ui",
+    "view",
+] }
+unicode-normalization = "0.1"
+url = "2"
+urlencoding = "2"
+
+[build-dependencies]
+topcoat = { version = "0.12.1", default-features = false, features = ["icon-iconify", "tailwind"] }
+
+[[bin]]
+name = "main"
+path = "src/main.rs"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+opt-level = 1
+
+[profile.release]
+opt-level = 2
+lto = false
+strip = "symbols"

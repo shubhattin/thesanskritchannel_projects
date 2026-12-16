@@ -1,4 +1,0 @@
-{
-  "recommendations": ["svelte.svelte-vscode", "oxc.oxc-vscode"],
-  "unwantedRecommendations": ["astro-build.astro-vscode", "esbenp.prettier-vscode"]
-}

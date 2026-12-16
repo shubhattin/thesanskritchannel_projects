@@ -1,0 +1,5 @@
+# Topcoat 0.12 requires rustc >= 1.99.
+[toolchain]
+channel = "1.100"
+profile = "minimal"
+components = ["rustfmt", "clippy"]

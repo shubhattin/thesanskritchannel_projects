@@ -1,4 +1,0 @@
-[install]
-minimumReleaseAge = 518400 # 6 days (secs)
-
-minimumReleaseAgeExcludes = ["@types/node", "typescript", "lipilekhika"]

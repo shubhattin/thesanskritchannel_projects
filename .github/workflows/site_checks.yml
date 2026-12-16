@@ -42,9 +42,22 @@ jobs:
         working-directory: site
         run: bun install --frozen-lockfile
 
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            site/target
+          key: site-cargo-${{ runner.os }}-${{ hashFiles('site/Cargo.lock', 'site/rust-toolchain.toml') }}
+
+      - name: Install Rust toolchain
+        working-directory: site
+        run: rustup show active-toolchain || rustup toolchain install
+
       - name: Run site tests
         working-directory: site
-        run: bun x vitest run
+        run: bun run test
 
       - name: Run site checks
         working-directory: site

@@ -7,7 +7,7 @@
     "format": "bun --cwd app format && bun --cwd site format",
     "check": "bun --cwd app check && bun --cwd site check",
     "lint": "bun --cwd app lint && bun --cwd site lint",
-    "test": "bun --cwd app vitest run && bun --cwd site vitest run",
+    "test": "bun --cwd app vitest run && bun --cwd site test",
     "build": "bun --cwd app build && bun --cwd site build"
   },
   "workspaces": [

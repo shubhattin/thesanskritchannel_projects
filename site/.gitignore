@@ -1,29 +1,9 @@
-# build output
-dist/
-# generated types
-.astro/
-.svelte-kit/
-worker-configuration.d.ts
-# wrangler local state
-.wrangler/
-
-# dependencies
+/target
+/dist
 node_modules/
-
-# logs
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-
-
-# environment variables
 .env
-.env.production
-.dev.vars
-
-# macOS-specific files
-.DS_Store
-
-# jetbrains setting folder
-.idea/
+.env.*
+!.env.example
+/test-results
+/playwright-report
+/public/_client

@@ -44,7 +44,7 @@
     "@vercel/functions": "^3.7.1",
     "cn": "^0.2.4",
     "drizzle-orm": "^0.45.2",
-    "effect": "4.0.0",
+    "effect": "4.2.1",
     "js-cookie": "^3.0.5",
     "lipilekhika": "^1.1.0",
     "lucide-svelte": "^0.563.0",

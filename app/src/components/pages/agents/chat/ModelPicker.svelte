@@ -17,10 +17,10 @@
 <DropdownMenu.Root>
   <DropdownMenu.Trigger {disabled}>
     {#snippet child({ props })}
-      <Button {...props} variant="ghost" size="sm" class="text-muted-foreground">
+      <Button {...props} variant="ghost" size="sm" class="text-foreground/85 hover:text-foreground">
         <Cpu />
         {AGENT_MODELS[value].label}
-        <ChevronDown class="opacity-60" />
+        <ChevronDown class="opacity-70" />
       </Button>
     {/snippet}
   </DropdownMenu.Trigger>

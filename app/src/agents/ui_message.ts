@@ -1,4 +1,4 @@
-import type { UIDataTypes, UIMessage } from 'ai';
+import type { UIMessage } from 'ai';
 import type { AgentModelId } from './models';
 
 /**
@@ -89,4 +89,22 @@ export type AgentMessageMetadata = {
   };
 };
 
-export type AgentUIMessage = UIMessage<AgentMessageMetadata, UIDataTypes, AgentUITools>;
+/**
+ * A plain-text file (or a large paste) attached to a user message. Stored inside the message's
+ * parts as-is, and rendered for the model the same way every turn (byte-stable for caching).
+ */
+export type TextAttachmentData = {
+  id: string;
+  name: string;
+  media_type: string;
+  content: string;
+  size: number;
+  source?: 'file' | 'paste';
+};
+
+/** Custom `data-*` parts a message can carry (`data-text_attachment`). */
+export type AgentDataTypes = {
+  text_attachment: TextAttachmentData;
+};
+
+export type AgentUIMessage = UIMessage<AgentMessageMetadata, AgentDataTypes, AgentUITools>;

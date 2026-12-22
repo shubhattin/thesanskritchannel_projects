@@ -3,6 +3,7 @@
   import X from '@lucide/svelte/icons/x';
   import Zap from '@lucide/svelte/icons/zap';
   import { Button } from '$lib/components/ui/button';
+  import { composerMessageLabel } from './composer_message';
   import type { QueuedMessage } from './message_queue';
 
   /** Compact list of messages queued while the reply streams, shown just above the composer. */
@@ -31,9 +32,10 @@
       {busy ? 'Queued · sends when the reply finishes' : 'Queued'}
     </p>
     {#each items as item (item.id)}
+      {@const label = composerMessageLabel(item)}
       <div role="listitem" class="flex min-w-0 items-center gap-0.5">
-        <span class="min-w-0 flex-1 truncate px-1 text-xs text-foreground">
-          {item.text}
+        <span class="min-w-0 flex-1 truncate px-1 text-xs text-foreground" title={label}>
+          {label}
         </span>
         <Button
           variant="ghost"

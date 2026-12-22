@@ -7,6 +7,11 @@ import type { RequestHandler } from './$types';
 import { protected_admin_route_check } from '~/api/api_init';
 import { agent_model_id_schema } from '~/agents/models';
 import {
+  AGENT_DATA_SCHEMAS,
+  dataPartToModelText,
+  normalizeAttachmentParts
+} from '~/agents/data_parts';
+import {
   findAgentChat,
   isChatStopRequested,
   loadAgentMessages,
@@ -18,6 +23,11 @@ import { generateChatTitle } from '~/agents/server/chat_title';
 import { withHistoryCacheBreakpoint } from '~/agents/server/chat_messages';
 import { createAgent } from '~/agents/server/create_agent';
 import { createReplyMeter } from '~/agents/server/cost';
+import {
+  messageTextAttachments,
+  totalChatAttachmentChars,
+  validateMessageAttachments
+} from '~/agents/text_attachments';
 import type { AgentUIMessage } from '~/agents/ui_message';
 import { enqueueBackground } from '~/effect/background';
 import { BadRequestError } from '~/effect/errors';
@@ -35,11 +45,16 @@ const body_schema = z.object({
 
 const generateMessageId = createIdGenerator({ prefix: 'msg', size: 16 });
 
-const firstText = (message: AgentUIMessage) =>
-  message.parts
+const firstText = (message: AgentUIMessage) => {
+  const text = message.parts
     .map((part) => (part.type === 'text' ? part.text : ''))
     .join(' ')
     .trim();
+  if (text) return text;
+  // A message of attached files only: title the chat from the file names.
+  const files = messageTextAttachments(message);
+  return files.length > 0 ? `Attached ${files.map((file) => file.name).join(', ')}` : '';
+};
 
 /**
  * Wait until the chat's in-flight turn is saved: a stopped reply still landing, or a step that
@@ -114,14 +129,26 @@ export const POST: RequestHandler = async ({ request, url }) => {
       const resent = previous.findIndex((message) => message.id === parsed.data.message.id);
       const history = resent === -1 ? previous : previous.slice(0, resent);
 
-      const messages = yield* Effect.tryPromise({
+      const validated = yield* Effect.tryPromise({
         try: () =>
           validateUIMessages<AgentUIMessage>({
             messages: [...history, parsed.data.message],
-            tools
+            tools,
+            dataSchemas: AGENT_DATA_SCHEMAS
           }),
         catch: () => BadRequestError.make({ message: 'Invalid message' })
       });
+
+      // Attached text files: allowed type, not binary, within the per-message and chat-wide caps.
+      const incoming = normalizeAttachmentParts(validated.at(-1)!);
+      const attachmentError = validateMessageAttachments(
+        messageTextAttachments(incoming),
+        totalChatAttachmentChars(history)
+      );
+      if (attachmentError) {
+        return yield* Effect.fail(BadRequestError.make({ message: attachmentError }));
+      }
+      const messages = [...validated.slice(0, -1), incoming];
 
       // Title the chat in parallel with the first reply.
       const newMessage = messages.at(-1)!;
@@ -137,7 +164,12 @@ export const POST: RequestHandler = async ({ request, url }) => {
       const stopWatching = watchForStop(id, stop);
       const result = yield* Effect.promise(async () =>
         agent.stream({
-          prompt: withHistoryCacheBreakpoint(await convertToModelMessages(messages, { tools })),
+          prompt: withHistoryCacheBreakpoint(
+            await convertToModelMessages<AgentUIMessage>(messages, {
+              tools,
+              convertDataPart: dataPartToModelText
+            })
+          ),
           abortSignal: stop.signal
         })
       ).pipe(

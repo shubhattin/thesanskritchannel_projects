@@ -226,22 +226,3 @@ export class VoiceInput {
     this.status = 'idle';
   };
 }
-
-const AUTO_SEND_KEY = 'agents.voice.auto_send';
-
-/** "Send as soon as it is transcribed" — on unless turned off (remembered per browser). */
-export function readVoiceAutoSend() {
-  try {
-    return localStorage.getItem(AUTO_SEND_KEY) !== 'false';
-  } catch {
-    return true;
-  }
-}
-
-export function storeVoiceAutoSend(value: boolean) {
-  try {
-    localStorage.setItem(AUTO_SEND_KEY, String(value));
-  } catch {
-    // Storage blocked (private mode): the choice just isn't remembered.
-  }
-}

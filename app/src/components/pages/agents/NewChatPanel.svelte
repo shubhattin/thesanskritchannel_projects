@@ -10,6 +10,7 @@
   import { AGENT_DEFAULT_MODEL, type AgentModelId } from '~/agents/models';
   import { AGENT_SUGGESTIONS } from './agent_meta';
   import ChatComposer from './chat/ChatComposer.svelte';
+  import { textMessage, type ComposerMessage } from './chat/composer_message';
   import ModelPicker from './chat/ModelPicker.svelte';
   import { setPendingMessage } from './pending_message';
   import MobileHistoryButton from './sidebar/MobileHistoryButton.svelte';
@@ -29,9 +30,9 @@
     })
   );
 
-  const start = (text: string) => {
+  const start = (message: ComposerMessage) => {
     const id = nanoid(16);
-    setPendingMessage(id, text);
+    setPendingMessage(id, message);
     create_mut.mutate({ id, model });
   };
 </script>
@@ -76,7 +77,7 @@
             size="sm"
             disabled={create_mut.isPending}
             class="h-auto rounded-full py-1.5 whitespace-normal"
-            onclick={() => start(suggestion)}
+            onclick={() => start(textMessage(suggestion))}
           >
             {suggestion}
           </Button>

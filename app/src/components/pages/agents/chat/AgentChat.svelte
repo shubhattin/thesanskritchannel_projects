@@ -12,6 +12,7 @@
   import { useTRPC, useTRPCClient } from '~/api/client';
   import type { Router } from '~/api/trpc_router';
   import type { AgentModelId } from '~/agents/models';
+  import { messageTextAttachments, totalChatAttachmentChars } from '~/agents/text_attachments';
   import type { AgentUIMessage } from '~/agents/ui_message';
   import { AGENT_SUGGESTIONS } from '../agent_meta';
   import { takePendingMessage } from '../pending_message';
@@ -23,6 +24,8 @@
   import ModelPicker from './ModelPicker.svelte';
   import QueuedMessages from './QueuedMessages.svelte';
   import ThinkingLine from './ThinkingLine.svelte';
+  import TextAttachmentChips from '../attachments/TextAttachmentChips.svelte';
+  import { textMessage, toUserParts, type ComposerMessage } from './composer_message';
   import { MessageQueue, type QueuedMessage } from './message_queue';
   import { messageText } from './message_parts';
 
@@ -79,17 +82,26 @@
   const queue = $state(new MessageQueue());
   /** The user stopped a run: the queue waits for an explicit send. Cleared on any send. */
   let user_stopped = $state(false);
-  let composer = $state<{ setText: (value: string) => void } | null>(null);
+  /** Attached text in the chat so far, queued messages included (the chat-wide cap). */
+  const chat_attachment_chars = $derived(
+    totalChatAttachmentChars(chat.messages) +
+      queue.items.reduce(
+        (sum, item) =>
+          sum + item.attachments.reduce((total, file) => total + file.content.length, 0),
+        0
+      )
+  );
+  let composer = $state<{ setMessage: (message: ComposerMessage) => void } | null>(null);
 
-  const send = (text: string) => {
+  const send = (message: ComposerMessage) => {
     sent_locally = true;
     stick_to_bottom = true;
     user_stopped = false;
-    void chat.sendMessage({ text }, { body: { model } });
+    void chat.sendMessage({ parts: toUserParts(message) }, { body: { model } });
   };
 
-  const enqueue = (text: string) => {
-    queue.enqueue(text);
+  const enqueue = (message: ComposerMessage) => {
+    queue.enqueue(message);
     stick_to_bottom = true;
   };
 
@@ -113,14 +125,14 @@
     void (async () => {
       void trpc_client.agents.stop_reply.mutate({ id: chat_id }).catch(() => undefined);
       await chat.stop();
-      send(pending.text);
+      send(pending);
     })();
   };
 
   const edit_queued = (item: QueuedMessage) => {
     if (!composer) return;
     queue.remove(item.id);
-    composer.setText(item.text);
+    composer.setMessage(item);
   };
 
   // When a run finishes normally, send the next queued message. Not after an error
@@ -138,12 +150,14 @@
     if (!just_finished) return;
     if (queue.size === 0 || user_stopped || chat.error) return;
     const next = queue.shift();
-    if (next) send(next.text);
+    if (next) send(next);
   });
 
   onMount(() => {
     const pending = takePendingMessage(chat_id);
-    if (pending) send(pending);
+    if (pending && (pending.text.trim().length > 0 || pending.attachments.length > 0)) {
+      send(pending);
+    }
   });
 
   // A reply generated elsewhere (background stream, another tab) lands in the DB while this view
@@ -226,7 +240,7 @@
               variant="outline"
               size="sm"
               class="h-auto rounded-full py-1.5 whitespace-normal"
-              onclick={() => send(suggestion)}
+              onclick={() => send(textMessage(suggestion))}
             >
               {suggestion}
             </Button>
@@ -250,12 +264,19 @@
         >
           {#each chat.messages as message (message.id)}
             {#if message.role === 'user'}
-              <div class="flex justify-end">
-                <div
-                  class="max-w-[85%] rounded-2xl bg-muted px-3.5 py-2 text-sm whitespace-pre-wrap text-foreground"
-                >
-                  {messageText(message)}
-                </div>
+              {@const attachments = messageTextAttachments(message)}
+              {@const text = messageText(message).trim()}
+              <div class="flex flex-col items-end gap-1.5">
+                {#if attachments.length > 0}
+                  <TextAttachmentChips {attachments} class="max-w-[85%] justify-end" />
+                {/if}
+                {#if text.length > 0}
+                  <div
+                    class="max-w-[85%] rounded-2xl bg-muted px-3.5 py-2 text-sm whitespace-pre-wrap text-foreground"
+                  >
+                    {text}
+                  </div>
+                {/if}
               </div>
             {:else}
               <AssistantMessage {message} streaming={busy && message === last_message} />
@@ -316,6 +337,7 @@
       onstop={stop}
       onsend={send}
       onqueue={enqueue}
+      {chat_attachment_chars}
       placeholder="Ask about texts, translations, lekhas…"
       autofocus
     >

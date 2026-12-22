@@ -1,10 +1,8 @@
 import { nanoid } from 'nanoid';
+import type { ComposerMessage } from './composer_message';
 
-/** One message waiting for the in-flight reply to finish. Text only: the composer is text-only. */
-export interface QueuedMessage {
-  id: string;
-  text: string;
-}
+/** One message waiting for the in-flight reply to finish: its text and attached files. */
+export type QueuedMessage = ComposerMessage & { id: string };
 
 /**
  * Client-side outbox for the agent chat. While a reply streams, new messages pile up here
@@ -18,8 +16,12 @@ export class MessageQueue {
     return this.items.length;
   }
 
-  enqueue(text: string): QueuedMessage {
-    const item: QueuedMessage = { id: nanoid(10), text };
+  enqueue(message: ComposerMessage): QueuedMessage {
+    const item: QueuedMessage = {
+      id: nanoid(10),
+      text: message.text,
+      attachments: [...message.attachments]
+    };
     this.items.push(item);
     return item;
   }

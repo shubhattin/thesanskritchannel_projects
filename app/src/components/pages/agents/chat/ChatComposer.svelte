@@ -4,14 +4,29 @@
   import Square from '@lucide/svelte/icons/square';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Mic from '@lucide/svelte/icons/mic';
+  import Paperclip from '@lucide/svelte/icons/paperclip';
   import X from '@lucide/svelte/icons/x';
+  import { nanoid } from 'nanoid';
   import { onDestroy } from 'svelte';
+  import { toast } from 'svelte-sonner';
   import * as InputGroup from '$lib/components/ui/input-group';
   import { cn } from '$lib/utils';
   import { formatDuration } from '~/lib/voice/wav';
   import VoiceWaveform from '~/components/voice/VoiceWaveform.svelte';
   import { insertTranscript, type TextSelection } from '~/lib/voice/insert_transcript';
   import { VoiceInput } from '~/components/voice/voice_input.svelte';
+  import {
+    LARGE_PASTE_THRESHOLD,
+    TEXT_FILE_ACCEPT,
+    isAllowedTextFile,
+    mergeValidatedAttachments,
+    pastedTextAttachment,
+    readTextAttachmentFiles,
+    validateMessageAttachments
+  } from '~/agents/text_attachments';
+  import type { TextAttachmentData } from '~/agents/ui_message';
+  import TextAttachmentChips from '../attachments/TextAttachmentChips.svelte';
+  import type { ComposerMessage } from './composer_message';
 
   /** How a take ends: its text goes into the field, or is sent as a message straight away. */
   type VoiceFinish = 'insert' | 'send';
@@ -20,6 +35,8 @@
    * Message field: Enter sends, Shift+Enter adds a line, Stop while the agent replies.
    * The mic records speech and transcribes it. While recording, the mic button puts the text in
    * the field at the caret; send (or Enter) sends the message with it.
+   * Text files attach via the paperclip, drag-and-drop or paste; a paste longer than
+   * `LARGE_PASTE_THRESHOLD` becomes a `pasted-text.txt` chip instead of flooding the field.
    */
   let {
     onsend,
@@ -28,45 +45,128 @@
     busy,
     placeholder = 'Message the agent…',
     toolbar,
-    autofocus = false
+    autofocus = false,
+    chat_attachment_chars = 0
   }: {
-    onsend: (text: string) => void;
+    onsend: (message: ComposerMessage) => void;
     /**
      * Called instead of `onsend` while busy, so the message waits for the in-flight reply.
      * Absent: the composer locks while busy (e.g. the new-chat screen).
      */
-    onqueue?: (text: string) => void;
+    onqueue?: (message: ComposerMessage) => void;
     onstop?: () => void;
     busy: boolean;
     placeholder?: string;
     /** Left side of the bottom bar (e.g. the model picker). */
     toolbar?: Snippet;
     autofocus?: boolean;
+    /** Attached text already in the chat (sent and queued): counts toward the chat-wide cap. */
+    chat_attachment_chars?: number;
   } = $props();
 
   let text = $state('');
+  // Raw (no deep proxy): always replaced, never mutated, and sent / stored as plain objects.
+  let attachments = $state.raw<TextAttachmentData[]>([]);
+  /** File reads in flight: sending waits for them. */
+  let reading_files = $state(0);
+  let dragging_files = $state(false);
+  // Enter/leave fire for every child the drag crosses: count them so the overlay doesn't flicker.
+  let drag_depth = 0;
   let textarea = $state<HTMLTextAreaElement | null>(null);
+  let file_input = $state<HTMLInputElement | null>(null);
   const can_queue = $derived(busy && onqueue !== undefined);
-  const can_send = $derived(text.trim().length > 0 && (!busy || can_queue));
+  const can_send = $derived(
+    reading_files === 0 &&
+      (text.trim().length > 0 || attachments.length > 0) &&
+      (!busy || can_queue)
+  );
 
   /** Whether the message went out (the field is only cleared when it did). */
   const submit = () => {
+    if (reading_files > 0) return false;
     const value = text.trim();
-    if (value.length === 0) return false;
-    if (can_queue) onqueue?.(value);
-    else {
-      if (busy) return false;
-      onsend(value);
+    if (value.length === 0 && attachments.length === 0) return false;
+    if (!can_queue && busy) return false;
+    // Validate before clearing: a refused message keeps its text and files.
+    const error = validateMessageAttachments(attachments, chat_attachment_chars);
+    if (error) {
+      toast.error(error);
+      return false;
     }
+    const message: ComposerMessage = { text: value, attachments: [...attachments] };
+    if (can_queue) onqueue?.(message);
+    else onsend(message);
     text = '';
+    attachments = [];
     return true;
   };
 
-  /** Put a queued message back into the composer for editing. */
-  export function setText(value: string) {
-    text = value;
+  /** Put a queued message (text and files) back into the composer for editing. */
+  export function setMessage(message: ComposerMessage) {
+    text = message.text;
+    attachments = [...message.attachments];
     textarea?.focus();
   }
+
+  const attach_files = async (files: readonly File[]) => {
+    if (files.length === 0) return;
+    reading_files += 1;
+    try {
+      const { added, errors } = await readTextAttachmentFiles(files, attachments, () => nanoid(12));
+      // Merge into the list as it is now: another read may have finished meanwhile.
+      const merged = mergeValidatedAttachments(attachments, added);
+      attachments = merged.next;
+      for (const message of [...errors, ...merged.errors]) toast.error(message);
+    } finally {
+      reading_files = Math.max(0, reading_files - 1);
+    }
+  };
+
+  const handle_paste = (event: ClipboardEvent) => {
+    const clipboard = event.clipboardData;
+    if (!clipboard) return;
+    const pasted_files = Array.from(clipboard.files);
+    const pasted_text = clipboard.getData('text/plain');
+    // Only take the file path when the clipboard holds a supported text file (or no plain text):
+    // spreadsheet and doc apps put an image of the selection next to its text.
+    const supported = pasted_files.filter((file) => isAllowedTextFile(file));
+    if (pasted_files.length > 0 && (supported.length > 0 || pasted_text.length === 0)) {
+      event.preventDefault();
+      void attach_files(supported.length > 0 ? supported : pasted_files);
+      return;
+    }
+    if (pasted_text.length <= LARGE_PASTE_THRESHOLD) return;
+    event.preventDefault();
+    const pasted = pastedTextAttachment(pasted_text, attachments, () => nanoid(12));
+    if (pasted.error !== undefined) {
+      toast.error(pasted.error);
+      return;
+    }
+    const merged = mergeValidatedAttachments(attachments, [pasted.attachment]);
+    attachments = merged.next;
+    if (merged.errors.length > 0) for (const message of merged.errors) toast.error(message);
+    else toast.info(`Attached large paste as ${pasted.attachment.name}`);
+  };
+
+  const remove_attachment = (id: string) => {
+    attachments = attachments.filter((item) => item.id !== id);
+  };
+
+  /** Put a pasted chip's text back into the field at the caret. */
+  const unwrap_attachment = (attachment: TextAttachmentData) => {
+    remove_attachment(attachment.id);
+    const start = textarea?.selectionStart ?? text.length;
+    const end = textarea?.selectionEnd ?? text.length;
+    text = `${text.slice(0, start)}${attachment.content}${text.slice(end)}`;
+    const caret = start + attachment.content.length;
+    requestAnimationFrame(() => {
+      textarea?.focus();
+      textarea?.setSelectionRange(caret, caret);
+    });
+  };
+
+  const has_dragged_files = (event: DragEvent) =>
+    Array.from(event.dataTransfer?.types ?? []).includes('Files');
 
   $effect(() => {
     if (autofocus) textarea?.focus();
@@ -127,11 +227,70 @@
     submit();
   }}
 >
+  <input
+    bind:this={file_input}
+    type="file"
+    accept={TEXT_FILE_ACCEPT}
+    multiple
+    hidden
+    onchange={(event) => {
+      const picked = Array.from(event.currentTarget.files ?? []);
+      event.currentTarget.value = '';
+      void attach_files(picked);
+    }}
+  />
   <!-- Focus ring on focus-within, not the group's default focus-visible: after the autofocus,
        Chrome only flips :focus-visible on at the first keypress, so the ring popped in mid-typing. -->
   <InputGroup.Root
-    class="rounded-2xl bg-card shadow-sm transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-card"
+    class={cn(
+      'rounded-2xl bg-card shadow-sm transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-card',
+      dragging_files && 'border-primary ring-2 ring-primary/30'
+    )}
+    ondragenter={(event) => {
+      if (!has_dragged_files(event)) return;
+      event.preventDefault();
+      drag_depth += 1;
+      dragging_files = true;
+    }}
+    ondragover={(event) => {
+      if (!has_dragged_files(event)) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    }}
+    ondragleave={(event) => {
+      if (!has_dragged_files(event)) return;
+      event.preventDefault();
+      drag_depth = Math.max(0, drag_depth - 1);
+      if (drag_depth === 0) dragging_files = false;
+    }}
+    ondrop={(event) => {
+      if (!has_dragged_files(event)) return;
+      event.preventDefault();
+      drag_depth = 0;
+      dragging_files = false;
+      void attach_files(Array.from(event.dataTransfer?.files ?? []));
+    }}
   >
+    {#if dragging_files}
+      <div
+        class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-primary/10 backdrop-blur-[1px]"
+      >
+        <span
+          class="rounded-lg border border-primary/40 bg-background/95 px-3 py-1.5 text-xs font-medium text-primary shadow-sm"
+        >
+          Drop text files to attach (.txt, .csv, .md, .json…)
+        </span>
+      </div>
+    {/if}
+    {#if attachments.length > 0}
+      <InputGroup.Addon align="block-start" class="cursor-default flex-wrap gap-1.5 px-3 pt-2.5">
+        <TextAttachmentChips
+          {attachments}
+          onremove={remove_attachment}
+          onunwrap={unwrap_attachment}
+        />
+      </InputGroup.Addon>
+    {/if}
     {#if voice.active}
       <div
         class="flex min-h-[5.5rem] w-full items-center gap-3 px-3.5 pt-3 pb-2"
@@ -185,6 +344,7 @@
       aria-label="Message"
       rows={3}
       class="max-h-60 min-h-14 resize-none overflow-y-auto px-3.5 pt-3 text-base md:text-[15px]"
+      onpaste={handle_paste}
       onkeydown={(event) => {
         if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
           event.preventDefault();
@@ -249,6 +409,21 @@
             <LoaderCircle class="animate-spin" />
           {:else}
             <Mic />
+          {/if}
+        </InputGroup.Button>
+        <InputGroup.Button
+          variant="ghost"
+          size="icon-sm"
+          class="rounded-full text-foreground/80 hover:text-foreground"
+          aria-label="Attach text file"
+          title="Attach text file (.txt, .csv, .md, .json…)"
+          disabled={reading_files > 0}
+          onclick={() => file_input?.click()}
+        >
+          {#if reading_files > 0}
+            <LoaderCircle class="animate-spin" />
+          {:else}
+            <Paperclip />
           {/if}
         </InputGroup.Button>
       {/if}

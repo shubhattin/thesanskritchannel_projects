@@ -102,9 +102,29 @@ export type TextAttachmentData = {
   source?: 'file' | 'paste';
 };
 
-/** Custom `data-*` parts a message can carry (`data-text_attachment`). */
+/**
+ * An image attached to a user message. Only metadata lives in the message parts: the bytes are
+ * in S3 under `key` and are read again on every turn (the same bytes, so caching still works).
+ */
+export type ImageAttachmentData = {
+  /** Client id for the chip. */
+  id: string;
+  /** `<alias>/agent_chat_images/<id>.webp|jpg` */
+  key: string;
+  /** Original file name, or `pasted-image-N.webp`. */
+  name: string;
+  mediaType: 'image/webp' | 'image/jpeg';
+  /** Stored bytes. */
+  size: number;
+  /** After resizing in the browser. */
+  width: number;
+  height: number;
+};
+
+/** Custom `data-*` parts a message can carry (`data-text_attachment`, `data-image_attachment`). */
 export type AgentDataTypes = {
   text_attachment: TextAttachmentData;
+  image_attachment: ImageAttachmentData;
 };
 
 export type AgentUIMessage = UIMessage<AgentMessageMetadata, AgentDataTypes, AgentUITools>;

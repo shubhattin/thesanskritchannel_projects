@@ -1,9 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import type { TextAttachmentData } from '~/agents/ui_message';
-import { composerMessageLabel, textMessage, toUserParts } from './composer_message';
+import type { ImageAttachmentData, TextAttachmentData } from '~/agents/ui_message';
+import {
+  composerMessageLabel,
+  hasComposerContent,
+  textMessage,
+  toUserParts
+} from './composer_message';
 import { MessageQueue } from './message_queue';
 
 const msg = textMessage;
+
+const image: ImageAttachmentData = {
+  id: 'img-1',
+  key: '003_projects_portal/agent_chat_images/abcdefghij0123456789_.webp',
+  name: 'page.webp',
+  mediaType: 'image/webp',
+  size: 1234,
+  width: 800,
+  height: 600
+};
 
 describe('MessageQueue', () => {
   it('starts empty', () => {
@@ -65,10 +80,19 @@ describe('MessageQueue', () => {
       source: 'file'
     };
     const attachments = [file];
-    const item = queue.enqueue({ text: 'check these', attachments });
+    const item = queue.enqueue({ text: 'check these', attachments, images: [] });
     attachments.length = 0;
     expect(item.attachments).toEqual([file]);
     expect(queue.shift()?.attachments[0]?.name).toBe('list.txt');
+  });
+
+  it('keeps attached images with the queued message (copied, not shared)', () => {
+    const queue = new MessageQueue();
+    const images = [image];
+    const item = queue.enqueue({ text: '', attachments: [], images });
+    images.length = 0;
+    expect(item.images).toEqual([image]);
+    expect(queue.shift()?.images[0]?.key).toBe(image.key);
   });
 });
 
@@ -82,21 +106,29 @@ describe('composer messages', () => {
     source: 'paste'
   };
 
-  it('puts attachments before the text and skips empty text', () => {
-    expect(toUserParts({ text: 'hi', attachments: [file] })).toEqual([
+  it('puts attachments, then images, before the text and skips empty text', () => {
+    expect(toUserParts({ text: 'hi', attachments: [file], images: [image] })).toEqual([
       { type: 'data-text_attachment', data: file },
+      { type: 'data-image_attachment', data: image },
       { type: 'text', text: 'hi' }
     ]);
-    expect(toUserParts({ text: '  ', attachments: [file] })).toEqual([
+    expect(toUserParts({ text: '  ', attachments: [file], images: [] })).toEqual([
       { type: 'data-text_attachment', data: file }
     ]);
   });
 
-  it('labels a message with its attached file names', () => {
+  it('labels a message with its attached file and image names', () => {
     expect(composerMessageLabel(msg('plain'))).toBe('plain');
-    expect(composerMessageLabel({ text: 'see', attachments: [file] })).toBe(
+    expect(composerMessageLabel({ text: 'see', attachments: [file], images: [] })).toBe(
       'see (pasted-text.txt)'
     );
-    expect(composerMessageLabel({ text: '', attachments: [file] })).toBe('pasted-text.txt');
+    expect(composerMessageLabel({ text: '', attachments: [file], images: [image] })).toBe(
+      'pasted-text.txt, page.webp'
+    );
+  });
+
+  it('counts an images-only message as content', () => {
+    expect(hasComposerContent(msg('  '))).toBe(false);
+    expect(hasComposerContent({ text: '', attachments: [], images: [image] })).toBe(true);
   });
 });

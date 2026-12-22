@@ -1,15 +1,20 @@
 import { Context, Effect, Layer, Redacted } from 'effect';
 import {
   DeleteObjectCommand,
+  DeleteObjectsCommand,
   GetObjectCommand,
+  GetObjectTaggingCommand,
   PutObjectCommand,
+  PutObjectTaggingCommand,
   S3Client,
+  S3ServiceException,
   StorageClass,
   type PutObjectCommandInput
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import mime from 'mime-types';
 import { isValidImageAssetS3Key, type ImageAssetS3Key } from '~/utils/s3/image_asset_key';
+import { isAgentImageKey, type AgentImageMediaType } from '~/utils/s3/agent_image_key';
 import { AppConfig } from './config';
 import { StorageError } from './errors';
 
@@ -17,6 +22,29 @@ export type { ImageAssetS3Key };
 
 /** Presigned GET URL lifetime for browser downloads. */
 export const PRESIGNED_DOWNLOAD_EXPIRES_IN_SECONDS = 10 * 60;
+
+/** S3 `DeleteObjects` takes at most this many keys per call. */
+const DELETE_OBJECTS_BATCH = 1000;
+
+/**
+ * Tags on agent chat images: `state=pending` until the message is accepted by the chat route,
+ * then `state=sent`. A bucket lifecycle rule expires `pending` objects after a day. `owner` is the
+ * uploading admin, so a chat only ever takes (and later deletes) that admin's own uploads.
+ */
+export type AgentImageTags = { state?: string; owner?: string };
+
+const agentImageTagging = (state: 'pending' | 'sent', owner: string) =>
+  `state=${state}&owner=${encodeURIComponent(owner)}`;
+
+const assertAgentImageKey = (key: string) => {
+  if (!isAgentImageKey(key)) throw new Error(`Invalid agent image key: ${key}`);
+};
+
+const isMissingObject = (cause: unknown) =>
+  cause instanceof S3ServiceException &&
+  (cause.name === 'NoSuchKey' ||
+    cause.name === 'NotFound' ||
+    cause.$metadata.httpStatusCode === 404);
 
 const tryStorage = <A>(operation: string, key: string | undefined, run: () => Promise<A>) =>
   Effect.tryPromise({
@@ -37,6 +65,29 @@ export class ObjectStorage extends Context.Service<
     readonly getPresignedDownloadUrls: (
       keys: readonly string[]
     ) => Effect.Effect<Record<string, string>, StorageError>;
+    /** Store an agent chat image, tagged `state=pending` (expires unless a message sends it). */
+    readonly putAgentImage: (input: {
+      key: string;
+      bytes: Uint8Array;
+      mediaType: AgentImageMediaType;
+      owner: string;
+    }) => Effect.Effect<void, StorageError>;
+    /** The image's tags, or `null` when it no longer exists. */
+    readonly getAgentImageTags: (key: string) => Effect.Effect<AgentImageTags | null, StorageError>;
+    readonly getAgentImageBytes: (key: string) => Effect.Effect<Uint8Array, StorageError>;
+    /** Retag `state=sent` (idempotent): the lifecycle rule no longer expires them. */
+    readonly tagAgentImagesSent: (
+      keys: readonly string[],
+      owner: string
+    ) => Effect.Effect<void, StorageError>;
+    readonly deleteAgentImages: (keys: readonly string[]) => Effect.Effect<void, StorageError>;
+    /** Delete an unsent upload of `owner`'s; a sent image is never deleted. Whether it was. */
+    readonly deletePendingAgentImage: (
+      key: string,
+      owner: string
+    ) => Effect.Effect<boolean, StorageError>;
+    /** Short-lived (10 min) GET URL for the browser. */
+    readonly signAgentImageUrl: (key: string) => Effect.Effect<string, StorageError>;
   }
 >()('ObjectStorage') {
   static readonly Live = Layer.effect(ObjectStorage)(
@@ -109,6 +160,105 @@ export class ObjectStorage extends Context.Service<
               );
             }
             return urls;
+          }),
+        putAgentImage: ({ key, bytes, mediaType, owner }) =>
+          tryStorage('putAgentImage', key, async () => {
+            assertAgentImageKey(key);
+            await s3.send(
+              new PutObjectCommand({
+                Bucket: bucket,
+                Key: key,
+                Body: bytes,
+                ContentType: mediaType,
+                CacheControl: 'private, max-age=86400',
+                Tagging: agentImageTagging('pending', owner),
+                StorageClass: StorageClass.STANDARD
+              })
+            );
+          }),
+        getAgentImageTags: (key) =>
+          tryStorage('getAgentImageTags', key, async () => {
+            assertAgentImageKey(key);
+            try {
+              const result = await s3.send(
+                new GetObjectTaggingCommand({ Bucket: bucket, Key: key })
+              );
+              const tags: AgentImageTags = {};
+              for (const tag of result.TagSet ?? []) {
+                if (tag.Key === 'state') tags.state = tag.Value;
+                else if (tag.Key === 'owner') tags.owner = tag.Value;
+              }
+              return tags;
+            } catch (cause) {
+              if (isMissingObject(cause)) return null;
+              throw cause;
+            }
+          }),
+        getAgentImageBytes: (key) =>
+          tryStorage('getAgentImageBytes', key, async () => {
+            assertAgentImageKey(key);
+            const result = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+            const bytes = await result.Body?.transformToByteArray();
+            if (!bytes) throw new Error(`Empty S3 object body for key: ${key}`);
+            return bytes;
+          }),
+        tagAgentImagesSent: (keys, owner) =>
+          tryStorage('tagAgentImagesSent', keys[0], async () => {
+            keys.forEach(assertAgentImageKey);
+            await Promise.all(
+              keys.map((key) =>
+                s3.send(
+                  new PutObjectTaggingCommand({
+                    Bucket: bucket,
+                    Key: key,
+                    Tagging: {
+                      TagSet: [
+                        { Key: 'state', Value: 'sent' },
+                        { Key: 'owner', Value: owner }
+                      ]
+                    }
+                  })
+                )
+              )
+            );
+          }),
+        deleteAgentImages: (keys) =>
+          tryStorage('deleteAgentImages', keys[0], async () => {
+            keys.forEach(assertAgentImageKey);
+            for (let start = 0; start < keys.length; start += DELETE_OBJECTS_BATCH) {
+              const batch = keys.slice(start, start + DELETE_OBJECTS_BATCH);
+              const result = await s3.send(
+                new DeleteObjectsCommand({
+                  Bucket: bucket,
+                  Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true }
+                })
+              );
+              const failed = result.Errors?.[0];
+              if (failed) throw new Error(`Could not delete ${failed.Key}: ${failed.Message}`);
+            }
+          }),
+        deletePendingAgentImage: (key, owner) =>
+          tryStorage('deletePendingAgentImage', key, async () => {
+            assertAgentImageKey(key);
+            let tagSet;
+            try {
+              tagSet = (await s3.send(new GetObjectTaggingCommand({ Bucket: bucket, Key: key })))
+                .TagSet;
+            } catch (cause) {
+              if (isMissingObject(cause)) return false;
+              throw cause;
+            }
+            const tag = (name: string) => tagSet?.find((item) => item.Key === name)?.Value;
+            if (tag('state') !== 'pending' || tag('owner') !== owner) return false;
+            await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+            return true;
+          }),
+        signAgentImageUrl: (key) =>
+          tryStorage('signAgentImageUrl', key, async () => {
+            assertAgentImageKey(key);
+            return getSignedUrl(s3, new GetObjectCommand({ Bucket: bucket, Key: key }), {
+              expiresIn: PRESIGNED_DOWNLOAD_EXPIRES_IN_SECONDS
+            });
           })
       };
     })

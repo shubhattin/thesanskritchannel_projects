@@ -3,8 +3,10 @@ import { and, asc, desc, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import { agent_chats, agent_messages } from '~/db/schema';
 import { dbRun, dbTransaction } from '~/effect/database';
 import { NotFoundError } from '~/effect/errors';
+import { collectImageKeys, removedImageKeys } from '~/agents/image_attachments';
 import type { AgentModelId } from '~/agents/models';
 import type { AgentUIMessage } from '~/agents/ui_message';
+import { deleteAgentImagesQuietly } from './chat_images';
 
 /** Chats are private to the admin who started them. */
 const ownedChat = (id: string, user_id: string) =>
@@ -72,7 +74,8 @@ export const loadAgentMessages = Effect.fn('agents.load_messages')(function* (ch
 
 /**
  * Make the stored conversation equal `messages`: upsert each, and drop rows a retry replaced
- * (a regenerated reply gets a new id).
+ * (a regenerated reply gets a new id). Images no message uses any more are deleted from S3
+ * once the rewrite is committed.
  */
 export const saveAgentMessages = Effect.fn('agents.save_messages')(function* (input: {
   chatId: string;
@@ -80,7 +83,7 @@ export const saveAgentMessages = Effect.fn('agents.save_messages')(function* (in
   model: AgentModelId;
   title?: string;
 }) {
-  yield* dbTransaction('agents.save_messages', async (tx) => {
+  const removedImages = yield* dbTransaction('agents.save_messages', async (tx) => {
     // Message ids come from the client: ignore any that belong to another chat instead of
     // overwriting that chat's rows via the id-keyed upsert below.
     const incomingIds = input.messages.map((message) => message.id);
@@ -95,7 +98,14 @@ export const saveAgentMessages = Effect.fn('agents.save_messages')(function* (in
       owned.filter((row) => row.chat_id !== input.chatId).map((row) => row.id)
     );
     const messages = input.messages.filter((message) => !foreignIds.has(message.id));
+    let removed: string[] = [];
     if (messages.length > 0) {
+      // Before the rewrite: images only the replaced rows used go once it commits.
+      const previous = await tx
+        .select({ parts: agent_messages.parts })
+        .from(agent_messages)
+        .where(eq(agent_messages.chat_id, input.chatId));
+      removed = removedImageKeys(previous, messages);
       await tx
         .insert(agent_messages)
         .values(
@@ -134,7 +144,9 @@ export const saveAgentMessages = Effect.fn('agents.save_messages')(function* (in
         title: input.title || undefined
       })
       .where(eq(agent_chats.id, input.chatId));
+    return removed;
   });
+  yield* deleteAgentImagesQuietly(removedImages);
 });
 
 export const renameAgentChat = Effect.fn('agents.rename_chat')(function* (input: {
@@ -193,11 +205,20 @@ export const isChatStopRequested = Effect.fn('agents.is_stop_requested')(functio
   return chat?.stop_requested_at != null;
 });
 
+/** Delete the chat (its messages cascade), then the images its messages had attached. */
 export const deleteAgentChat = Effect.fn('agents.delete_chat')(function* (
   id: string,
   user_id: string
 ) {
-  yield* dbRun('agents.delete_chat', (client) =>
-    client.delete(agent_chats).where(ownedChat(id, user_id)).returning()
+  const rows = yield* dbRun('agents.delete_chat_images', (client) =>
+    client
+      .select({ parts: agent_messages.parts })
+      .from(agent_messages)
+      .innerJoin(agent_chats, eq(agent_messages.chat_id, agent_chats.id))
+      .where(ownedChat(id, user_id))
   );
+  const deleted = yield* dbRun('agents.delete_chat', (client) =>
+    client.delete(agent_chats).where(ownedChat(id, user_id)).returning({ id: agent_chats.id })
+  );
+  if (deleted.length > 0) yield* deleteAgentImagesQuietly(collectImageKeys(rows));
 });

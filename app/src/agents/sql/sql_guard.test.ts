@@ -35,6 +35,34 @@ describe('guardSelectQuery', () => {
     expect(verdicts(queries)).toEqual(all(queries, true));
   });
 
+  it('blocks the private agent chat tables however they are written', () => {
+    const queries = [
+      'SELECT id, chat_id, parts FROM agent_messages',
+      'SELECT * FROM agent_chats ORDER BY updated_at DESC',
+      'SELECT * FROM public.agent_messages',
+      'SELECT * FROM "agent_messages"',
+      'SELECT * FROM public."agent_chats"',
+      'SELECT * FROM AGENT_MESSAGES',
+      'WITH m AS (SELECT * FROM agent_messages) SELECT count(*) FROM m',
+      'SELECT p.key FROM projects p WHERE EXISTS (SELECT 1 FROM agent_chats c WHERE c.user_id = p.key)',
+      "SELECT * FROM ts_stat('SELECT to_tsvector(parts::text) FROM agent_messages')",
+      'SELECT * FROM U&"\\0061gent_messages"'
+    ];
+    expect(verdicts(queries)).toEqual(all(queries, false));
+    expect(guardSelectQuery('SELECT * FROM "agent_messages"')).toEqual({
+      ok: false,
+      reason: 'Table "agent_messages" holds the admins\' agent chats and can\'t be queried.'
+    });
+  });
+
+  it('still allows names that only contain a private table name', () => {
+    const queries = [
+      'SELECT agent_messages_count FROM stats',
+      'SELECT * FROM my_agent_chats_backup'
+    ];
+    expect(verdicts(queries)).toEqual(all(queries, true));
+  });
+
   it('blocks writes, DDL and multiple statements', () => {
     const queries = [
       'DELETE FROM projects',

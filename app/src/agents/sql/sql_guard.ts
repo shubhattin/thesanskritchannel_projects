@@ -1,10 +1,13 @@
+import { HIDDEN_TABLES } from '~/agents/db_schema/table_notes';
+
 /**
  * Static check for the agents' SQL tool. The tool connects with the main database role, so this
  * is the first line of defence; the query also runs in a READ ONLY transaction with a statement
  * timeout (`run_readonly_query.ts`), which Postgres itself enforces.
  *
  * Rules: one statement, starting with SELECT or WITH, and no keyword or function that writes,
- * locks, changes session state or touches the server's files. False positives are acceptable —
+ * locks, changes session state or touches the server's files. The agent chat tables are off
+ * limits too: chats belong to one admin each, so another admin must not read them here. False positives are acceptable —
  * the model gets the reason back and rewrites the query.
  */
 
@@ -80,8 +83,17 @@ const BLOCKED_FUNCTION_PREFIXES = [
   'table_to_xml',
   'cursor_to_xml',
   'database_to_xml',
-  'schema_to_xml'
+  'schema_to_xml',
+  // Runs a query given as text, which would get past the table check below.
+  'ts_stat'
 ] as const;
+
+/**
+ * The agent's own chat tables (`HIDDEN_TABLES`), anywhere in the raw query: in a quoted
+ * identifier (`"agent_messages"`), schema-qualified, or inside a string another function might
+ * run. Matched before masking, so quoting can't hide them.
+ */
+const PRIVATE_TABLE_PATTERN = new RegExp(`\\b(${[...HIDDEN_TABLES].join('|')})\\b`);
 
 const MAX_QUERY_LENGTH = 8_000;
 
@@ -153,6 +165,19 @@ export function guardSelectQuery(raw: string): SqlGuardResult {
     };
   }
   const lowered = masked.toLowerCase();
+
+  const rawLowered = query.toLowerCase();
+  // Unicode escapes (U&"\0061gent_messages") could spell a private table's name past the check.
+  if (/\bu&\s*['"]/.test(rawLowered)) {
+    return { ok: false, reason: 'Unicode-escaped strings and identifiers (U&…) are not allowed.' };
+  }
+  const privateTable = PRIVATE_TABLE_PATTERN.exec(rawLowered)?.[1];
+  if (privateTable) {
+    return {
+      ok: false,
+      reason: `Table "${privateTable}" holds the admins' agent chats and can't be queried.`
+    };
+  }
 
   if (lowered.includes(';')) {
     return { ok: false, reason: 'Only one statement is allowed (found ";").' };

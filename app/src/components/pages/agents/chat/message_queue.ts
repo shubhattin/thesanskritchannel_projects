@@ -1,7 +1,7 @@
 import { nanoid } from 'nanoid';
 import type { ComposerMessage } from './composer_message';
 
-/** One message waiting for the in-flight reply to finish: its text and attached files. */
+/** One message waiting for the in-flight reply to finish: its text, attached files and images. */
 export type QueuedMessage = ComposerMessage & { id: string };
 
 /**
@@ -20,7 +20,8 @@ export class MessageQueue {
     const item: QueuedMessage = {
       id: nanoid(10),
       text: message.text,
-      attachments: [...message.attachments]
+      attachments: [...message.attachments],
+      images: [...message.images]
     };
     this.items.push(item);
     return item;

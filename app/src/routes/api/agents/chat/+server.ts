@@ -8,9 +8,16 @@ import { protected_admin_route_check } from '~/api/api_init';
 import { agent_model_id_schema } from '~/agents/models';
 import {
   AGENT_DATA_SCHEMAS,
-  dataPartToModelText,
+  dataPartConverter,
   normalizeAttachmentParts
 } from '~/agents/data_parts';
+import {
+  collectImageKeys,
+  countChatImages,
+  messageImageAttachments,
+  validateMessageImages
+} from '~/agents/image_attachments';
+import { acceptMessageImages, loadImageBytes } from '~/agents/server/chat_images';
 import {
   findAgentChat,
   isChatStopRequested,
@@ -51,9 +58,11 @@ const firstText = (message: AgentUIMessage) => {
     .join(' ')
     .trim();
   if (text) return text;
-  // A message of attached files only: title the chat from the file names.
-  const files = messageTextAttachments(message);
-  return files.length > 0 ? `Attached ${files.map((file) => file.name).join(', ')}` : '';
+  // A message of attached files / images only: title the chat from their names.
+  const names = [...messageTextAttachments(message), ...messageImageAttachments(message)].map(
+    (file) => file.name
+  );
+  return names.length > 0 ? `Attached ${names.join(', ')}` : '';
 };
 
 /**
@@ -148,7 +157,18 @@ export const POST: RequestHandler = async ({ request, url }) => {
       if (attachmentError) {
         return yield* Effect.fail(BadRequestError.make({ message: attachmentError }));
       }
+      // Attached images: within the per-message and chat-wide counts, valid keys, and each one
+      // still in S3 and uploaded by this admin. Then they are sent: no longer pending expiry.
+      const images = messageImageAttachments(incoming);
+      const imageError = validateMessageImages(images, countChatImages(history));
+      if (imageError) {
+        return yield* Effect.fail(BadRequestError.make({ message: imageError }));
+      }
+      yield* acceptMessageImages(images, user.id);
       const messages = [...validated.slice(0, -1), incoming];
+      // The model reads every image in the conversation from its bytes (same bytes every turn,
+      // so the prompt cache holds); conversion below is sync, so fetch them first.
+      const imageBytes = yield* loadImageBytes(collectImageKeys(messages));
 
       // Title the chat in parallel with the first reply.
       const newMessage = messages.at(-1)!;
@@ -167,7 +187,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
           prompt: withHistoryCacheBreakpoint(
             await convertToModelMessages<AgentUIMessage>(messages, {
               tools,
-              convertDataPart: dataPartToModelText
+              convertDataPart: dataPartConverter(imageBytes)
             })
           ),
           abortSignal: stop.signal

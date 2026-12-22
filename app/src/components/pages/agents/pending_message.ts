@@ -1,10 +1,10 @@
 import type { ComposerMessage } from './chat/composer_message';
 
 /**
- * The first message of a chat started from the New chat screen (text plus attached files). The
- * chat is created first, then the chat page picks this up and sends it — so the reply streams on
- * the chat's own URL. Kept in sessionStorage (module state as fallback) so a reload between
- * create and mount doesn't orphan the chat.
+ * The first message of a chat started from the New chat screen (text, attached files and
+ * uploaded images, which are only metadata). The chat is created first, then the chat page picks
+ * this up and sends it — so the reply streams on the chat's own URL. Kept in sessionStorage
+ * (module state as fallback) so a reload between create and mount doesn't orphan the chat.
  */
 const pending = new Map<string, ComposerMessage>();
 
@@ -17,7 +17,11 @@ function readStored(chatId: string): ComposerMessage | undefined {
     const parsed: unknown = JSON.parse(stored);
     // SAFETY: only `setPendingMessage` writes this key, always a ComposerMessage.
     const message = parsed as Partial<ComposerMessage>;
-    return { text: message.text ?? '', attachments: message.attachments ?? [] };
+    return {
+      text: message.text ?? '',
+      attachments: message.attachments ?? [],
+      images: message.images ?? []
+    };
   } catch {
     return undefined;
   }

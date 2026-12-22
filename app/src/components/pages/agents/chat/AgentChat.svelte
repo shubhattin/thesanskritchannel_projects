@@ -13,6 +13,7 @@
   import type { Router } from '~/api/trpc_router';
   import type { AgentModelId } from '~/agents/models';
   import { messageTextAttachments, totalChatAttachmentChars } from '~/agents/text_attachments';
+  import { countChatImages, messageImageAttachments } from '~/agents/image_attachments';
   import type { AgentUIMessage } from '~/agents/ui_message';
   import { AGENT_SUGGESTIONS } from '../agent_meta';
   import { takePendingMessage } from '../pending_message';
@@ -24,8 +25,14 @@
   import ModelPicker from './ModelPicker.svelte';
   import QueuedMessages from './QueuedMessages.svelte';
   import ThinkingLine from './ThinkingLine.svelte';
+  import ImageAttachmentChips from '../attachments/ImageAttachmentChips.svelte';
   import TextAttachmentChips from '../attachments/TextAttachmentChips.svelte';
-  import { textMessage, toUserParts, type ComposerMessage } from './composer_message';
+  import {
+    hasComposerContent,
+    textMessage,
+    toUserParts,
+    type ComposerMessage
+  } from './composer_message';
   import { MessageQueue, type QueuedMessage } from './message_queue';
   import { messageText } from './message_parts';
 
@@ -91,6 +98,10 @@
         0
       )
   );
+  /** Images in the chat so far, queued messages included (the chat-wide cap). */
+  const chat_image_count = $derived(
+    countChatImages(chat.messages) + queue.items.reduce((sum, item) => sum + item.images.length, 0)
+  );
   let composer = $state<{ setMessage: (message: ComposerMessage) => void } | null>(null);
 
   const send = (message: ComposerMessage) => {
@@ -155,7 +166,7 @@
 
   onMount(() => {
     const pending = takePendingMessage(chat_id);
-    if (pending && (pending.text.trim().length > 0 || pending.attachments.length > 0)) {
+    if (pending && hasComposerContent(pending)) {
       send(pending);
     }
   });
@@ -265,8 +276,21 @@
           {#each chat.messages as message (message.id)}
             {#if message.role === 'user'}
               {@const attachments = messageTextAttachments(message)}
+              {@const images = messageImageAttachments(message)}
               {@const text = messageText(message).trim()}
               <div class="flex flex-col items-end gap-1.5">
+                {#if images.length > 0}
+                  <ImageAttachmentChips
+                    images={images.map((data) => ({
+                      id: data.id,
+                      name: data.name,
+                      status: 'ready' as const,
+                      data
+                    }))}
+                    size="md"
+                    class="max-w-[85%] justify-end"
+                  />
+                {/if}
                 {#if attachments.length > 0}
                   <TextAttachmentChips {attachments} class="max-w-[85%] justify-end" />
                 {/if}
@@ -338,6 +362,7 @@
       onsend={send}
       onqueue={enqueue}
       {chat_attachment_chars}
+      {chat_image_count}
       placeholder="Ask about texts, translations, lekhas…"
       autofocus
     >

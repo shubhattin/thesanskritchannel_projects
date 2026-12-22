@@ -24,8 +24,25 @@
     readTextAttachmentFiles,
     validateMessageAttachments
   } from '~/agents/text_attachments';
-  import type { TextAttachmentData } from '~/agents/ui_message';
+  import {
+    IMAGE_FILE_ACCEPT,
+    MAX_CHAT_IMAGE_ATTACHMENTS,
+    MAX_IMAGE_ATTACHMENTS,
+    MAX_IMAGE_INPUT_BYTES,
+    isAcceptedImageFile,
+    isImageFile,
+    nextPastedImageName,
+    validateMessageImages
+  } from '~/agents/image_attachments';
+  import type { ImageAttachmentData, TextAttachmentData } from '~/agents/ui_message';
+  import ImageAttachmentChips from '../attachments/ImageAttachmentChips.svelte';
   import TextAttachmentChips from '../attachments/TextAttachmentChips.svelte';
+  import {
+    discardAgentImage,
+    prepareImage,
+    uploadAgentImage,
+    type ComposerImage
+  } from '../attachments/image_upload';
   import type { ComposerMessage } from './composer_message';
 
   /** How a take ends: its text goes into the field, or is sent as a message straight away. */
@@ -35,8 +52,9 @@
    * Message field: Enter sends, Shift+Enter adds a line, Stop while the agent replies.
    * The mic records speech and transcribes it. While recording, the mic button puts the text in
    * the field at the caret; send (or Enter) sends the message with it.
-   * Text files attach via the paperclip, drag-and-drop or paste; a paste longer than
+   * Text files and images attach via the paperclip, drag-and-drop or paste; a paste longer than
    * `LARGE_PASTE_THRESHOLD` becomes a `pasted-text.txt` chip instead of flooding the field.
+   * Images are resized in the browser and uploaded right away; sending waits for the uploads.
    */
   let {
     onsend,
@@ -46,7 +64,8 @@
     placeholder = 'Message the agent…',
     toolbar,
     autofocus = false,
-    chat_attachment_chars = 0
+    chat_attachment_chars = 0,
+    chat_image_count = 0
   }: {
     onsend: (message: ComposerMessage) => void;
     /**
@@ -62,13 +81,18 @@
     autofocus?: boolean;
     /** Attached text already in the chat (sent and queued): counts toward the chat-wide cap. */
     chat_attachment_chars?: number;
+    /** Images already in the chat (sent and queued): counts toward the chat-wide cap. */
+    chat_image_count?: number;
   } = $props();
 
   let text = $state('');
   // Raw (no deep proxy): always replaced, never mutated, and sent / stored as plain objects.
   let attachments = $state.raw<TextAttachmentData[]>([]);
+  let images = $state.raw<ComposerImage[]>([]);
   /** File reads in flight: sending waits for them. */
   let reading_files = $state(0);
+  /** Image uploads in flight: sending waits for them too. */
+  const uploading_images = $derived(images.some((image) => image.status === 'uploading'));
   let dragging_files = $state(false);
   // Enter/leave fire for every child the drag crosses: count them so the overlay doesn't flicker.
   let drag_depth = 0;
@@ -77,36 +101,176 @@
   const can_queue = $derived(busy && onqueue !== undefined);
   const can_send = $derived(
     reading_files === 0 &&
-      (text.trim().length > 0 || attachments.length > 0) &&
+      !uploading_images &&
+      (text.trim().length > 0 || attachments.length > 0 || images.length > 0) &&
       (!busy || can_queue)
   );
 
   /** Whether the message went out (the field is only cleared when it did). */
   const submit = () => {
-    if (reading_files > 0) return false;
+    if (reading_files > 0 || uploading_images) return false;
     const value = text.trim();
-    if (value.length === 0 && attachments.length === 0) return false;
+    if (value.length === 0 && attachments.length === 0 && images.length === 0) return false;
     if (!can_queue && busy) return false;
+    if (images.some((image) => image.status === 'error')) {
+      toast.error('Retry or remove the image that failed to upload.');
+      return false;
+    }
+    const ready = images.flatMap((image) => (image.data ? [image.data] : []));
     // Validate before clearing: a refused message keeps its text and files.
-    const error = validateMessageAttachments(attachments, chat_attachment_chars);
+    const error =
+      validateMessageAttachments(attachments, chat_attachment_chars) ??
+      validateMessageImages(ready, chat_image_count);
     if (error) {
       toast.error(error);
       return false;
     }
-    const message: ComposerMessage = { text: value, attachments: [...attachments] };
+    const message: ComposerMessage = { text: value, attachments: [...attachments], images: ready };
     if (can_queue) onqueue?.(message);
     else onsend(message);
     text = '';
     attachments = [];
+    images.forEach(revoke_preview);
+    images = [];
     return true;
   };
 
-  /** Put a queued message (text and files) back into the composer for editing. */
+  /** Put a queued message (text, files and images) back into the composer for editing. */
   export function setMessage(message: ComposerMessage) {
+    // Uploads in the composer that the restored message doesn't carry are dropped.
+    const kept = new Set(message.images.map((image) => image.key));
+    for (const image of images) {
+      revoke_preview(image);
+      if (image.data && !kept.has(image.data.key)) discardAgentImage(image.data.key);
+    }
     text = message.text;
     attachments = [...message.attachments];
+    images = message.images.map(ready_image);
     textarea?.focus();
   }
+
+  const ready_image = (data: ImageAttachmentData): ComposerImage => ({
+    id: data.id,
+    name: data.name,
+    status: 'ready',
+    data
+  });
+
+  const revoke_preview = (image: ComposerImage) => {
+    if (image.preview_url) URL.revokeObjectURL(image.preview_url);
+  };
+
+  const update_image = (id: string, patch: Partial<ComposerImage>) => {
+    images = images.map((image) => (image.id === id ? { ...image, ...patch } : image));
+  };
+
+  /** Resize, encode and upload one image chip; a chip removed meanwhile discards its upload. */
+  const upload_image = async (id: string, file: File) => {
+    try {
+      const prepared = await prepareImage(file);
+      const uploaded = await uploadAgentImage(prepared);
+      const current = images.find((image) => image.id === id);
+      if (!current || current.status !== 'uploading') {
+        discardAgentImage(uploaded.key);
+        return;
+      }
+      const name =
+        uploaded.mediaType === 'image/jpeg'
+          ? current.name.replace(/^(pasted-image-\d+)\.webp$/, '$1.jpg')
+          : current.name;
+      revoke_preview(current);
+      update_image(id, {
+        status: 'ready',
+        name,
+        preview_url: undefined,
+        file: undefined,
+        error: undefined,
+        data: {
+          id,
+          key: uploaded.key,
+          name,
+          mediaType: uploaded.mediaType,
+          size: uploaded.size,
+          width: prepared.width,
+          height: prepared.height
+        }
+      });
+    } catch (error) {
+      if (!images.some((image) => image.id === id)) return;
+      const message = error instanceof Error ? error.message : 'Upload failed';
+      update_image(id, { status: 'error', error: message });
+      toast.error(
+        `Could not attach “${images.find((image) => image.id === id)?.name}”: ${message}`
+      );
+    }
+  };
+
+  /** Check type, size and the per-message / chat-wide counts, then upload each image. */
+  const add_images = (files: readonly File[], source: 'file' | 'paste') => {
+    const accepted: File[] = [];
+    for (const file of files) {
+      if (!isAcceptedImageFile(file)) {
+        toast.error(`“${file.name}” is not a supported image (PNG, JPEG, WebP or GIF).`);
+      } else if (file.size > MAX_IMAGE_INPUT_BYTES) {
+        toast.error(`“${file.name}” is larger than ${MAX_IMAGE_INPUT_BYTES / (1024 * 1024)} MB.`);
+      } else {
+        accepted.push(file);
+      }
+    }
+    if (accepted.length === 0) return;
+    const message_room = MAX_IMAGE_ATTACHMENTS - images.length;
+    const chat_room = MAX_CHAT_IMAGE_ATTACHMENTS - chat_image_count - images.length;
+    const room = Math.max(0, Math.min(message_room, chat_room));
+    if (accepted.length > room) {
+      toast.error(
+        chat_room < message_room
+          ? `A chat holds at most ${MAX_CHAT_IMAGE_ATTACHMENTS} images; start a new chat to attach more.`
+          : `You can attach up to ${MAX_IMAGE_ATTACHMENTS} images per message.`
+      );
+    }
+    const names = images.map((image) => image.name);
+    const added = accepted.slice(0, room).map((file): ComposerImage => {
+      const name = source === 'paste' ? nextPastedImageName(names) : file.name.slice(0, 200);
+      names.push(name);
+      return {
+        id: nanoid(12),
+        name: name || 'image',
+        status: 'uploading',
+        preview_url: URL.createObjectURL(file),
+        file
+      };
+    });
+    if (added.length === 0) return;
+    images = [...images, ...added];
+    for (const image of added) if (image.file) void upload_image(image.id, image.file);
+  };
+
+  const retry_image = (id: string) => {
+    const image = images.find((item) => item.id === id);
+    if (!image?.file || image.status !== 'error') return;
+    update_image(id, { status: 'uploading', error: undefined });
+    void upload_image(id, image.file);
+  };
+
+  const remove_image = (id: string) => {
+    const image = images.find((item) => item.id === id);
+    if (!image) return;
+    revoke_preview(image);
+    if (image.data) discardAgentImage(image.data.key);
+    images = images.filter((item) => item.id !== id);
+  };
+
+  // Unsent uploads are left to the lifecycle rule (a new chat's first message is still on its
+  // way when this unmounts); only the local previews go.
+  onDestroy(() => images.forEach(revoke_preview));
+
+  /** Images go to the upload path, everything else to the text-file reader. */
+  const add_files = (files: readonly File[], source: 'file' | 'paste') => {
+    const image_files = files.filter((file) => isImageFile(file));
+    const other_files = files.filter((file) => !isImageFile(file));
+    if (image_files.length > 0) add_images(image_files, source);
+    if (other_files.length > 0) void attach_files(other_files);
+  };
 
   const attach_files = async (files: readonly File[]) => {
     if (files.length === 0) return;
@@ -125,14 +289,24 @@
   const handle_paste = (event: ClipboardEvent) => {
     const clipboard = event.clipboardData;
     if (!clipboard) return;
-    const pasted_files = Array.from(clipboard.files);
+    let pasted_files = Array.from(clipboard.files);
+    if (pasted_files.length === 0) {
+      pasted_files = Array.from(clipboard.items)
+        .filter((item) => item.kind === 'file' && item.type.startsWith('image/'))
+        .flatMap((item) => item.getAsFile() ?? []);
+    }
     const pasted_text = clipboard.getData('text/plain');
-    // Only take the file path when the clipboard holds a supported text file (or no plain text):
-    // spreadsheet and doc apps put an image of the selection next to its text.
+    // Only take the file path when the clipboard holds a supported text file (or no plain text,
+    // e.g. a screenshot): spreadsheet and doc apps put an image of the selection next to its text.
     const supported = pasted_files.filter((file) => isAllowedTextFile(file));
     if (pasted_files.length > 0 && (supported.length > 0 || pasted_text.length === 0)) {
       event.preventDefault();
-      void attach_files(supported.length > 0 ? supported : pasted_files);
+      add_files(
+        supported.length > 0
+          ? pasted_files.filter((file) => isAllowedTextFile(file) || isAcceptedImageFile(file))
+          : pasted_files,
+        'paste'
+      );
       return;
     }
     if (pasted_text.length <= LARGE_PASTE_THRESHOLD) return;
@@ -230,13 +404,13 @@
   <input
     bind:this={file_input}
     type="file"
-    accept={TEXT_FILE_ACCEPT}
+    accept={`${IMAGE_FILE_ACCEPT},${TEXT_FILE_ACCEPT}`}
     multiple
     hidden
     onchange={(event) => {
       const picked = Array.from(event.currentTarget.files ?? []);
       event.currentTarget.value = '';
-      void attach_files(picked);
+      add_files(picked, 'file');
     }}
   />
   <!-- Focus ring on focus-within, not the group's default focus-visible: after the autofocus,
@@ -268,7 +442,7 @@
       event.preventDefault();
       drag_depth = 0;
       dragging_files = false;
-      void attach_files(Array.from(event.dataTransfer?.files ?? []));
+      add_files(Array.from(event.dataTransfer?.files ?? []), 'file');
     }}
   >
     {#if dragging_files}
@@ -278,12 +452,20 @@
         <span
           class="rounded-lg border border-primary/40 bg-background/95 px-3 py-1.5 text-xs font-medium text-primary shadow-sm"
         >
-          Drop text files to attach (.txt, .csv, .md, .json…)
+          Drop images or text files to attach
         </span>
       </div>
     {/if}
-    {#if attachments.length > 0}
+    {#if attachments.length > 0 || images.length > 0}
       <InputGroup.Addon align="block-start" class="cursor-default flex-wrap gap-1.5 px-3 pt-2.5">
+        {#if images.length > 0}
+          <ImageAttachmentChips
+            {images}
+            onremove={remove_image}
+            onretry={retry_image}
+            class="w-full"
+          />
+        {/if}
         <TextAttachmentChips
           {attachments}
           onremove={remove_attachment}
@@ -415,8 +597,8 @@
           variant="ghost"
           size="icon-sm"
           class="rounded-full text-foreground/80 hover:text-foreground"
-          aria-label="Attach text file"
-          title="Attach text file (.txt, .csv, .md, .json…)"
+          aria-label="Attach images or text files"
+          title="Attach images or text files (.txt, .csv, .md, .json…)"
           disabled={reading_files > 0}
           onclick={() => file_input?.click()}
         >

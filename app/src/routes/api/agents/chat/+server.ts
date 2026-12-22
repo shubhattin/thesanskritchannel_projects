@@ -17,7 +17,11 @@ import {
   messageImageAttachments,
   validateMessageImages
 } from '~/agents/image_attachments';
-import { acceptMessageImages, loadImageBytes } from '~/agents/server/chat_images';
+import {
+  acceptMessageImages,
+  deleteAgentImagesQuietly,
+  loadImageBytes
+} from '~/agents/server/chat_images';
 import {
   findAgentChat,
   isChatStopRequested,
@@ -169,6 +173,14 @@ export const POST: RequestHandler = async ({ request, url }) => {
       // The model reads every image in the conversation from its bytes (same bytes every turn,
       // so the prompt cache holds); conversion below is sync, so fetch them first.
       const imageBytes = yield* loadImageBytes(collectImageKeys(messages));
+      // An image just checked in S3 that still can't be read is a passing failure: refuse the
+      // turn (Retry works) rather than tell the model the image is gone.
+      const unread = images.find((image) => !imageBytes.has(image.key));
+      if (unread) {
+        return yield* Effect.fail(
+          BadRequestError.make({ message: `Couldn't read “${unread.name}” — try again.` })
+        );
+      }
 
       // Title the chat in parallel with the first reply.
       const newMessage = messages.at(-1)!;
@@ -213,6 +225,21 @@ export const POST: RequestHandler = async ({ request, url }) => {
             await runtime.runPromise(
               saveAgentMessages({ chatId: id, messages: finished, model, title })
             );
+          } catch (cause) {
+            // The chat was deleted mid-reply: its stored images went with it, but this message's
+            // were already marked sent (so they never expire) and are referenced nowhere now.
+            const gone = await runtime.runPromise(
+              findAgentChat(id, user.id).pipe(
+                Effect.as(false),
+                Effect.catchTag('NotFoundError', () => Effect.succeed(true)),
+                // Can't tell (e.g. the database is down): keep the images.
+                Effect.catch(() => Effect.succeed(false))
+              )
+            );
+            if (gone && images.length > 0) {
+              await runtime.runPromise(deleteAgentImagesQuietly(images.map((image) => image.key)));
+            }
+            throw cause;
           } finally {
             stopWatching();
             await runtime.runPromise(setChatStreaming(id, false));

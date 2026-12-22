@@ -5,6 +5,7 @@ import { protected_admin_route_check } from '~/api/api_init';
 import { isAgentImageKey, MAX_STORED_IMAGE_BYTES } from '~/agents/image_attachments';
 import { storeAgentImage } from '~/agents/server/chat_images';
 import { runRouteEffect, runServerEffect } from '~/effect/app_runtime.server';
+import { NotFoundError } from '~/effect/errors';
 import { ObjectStorage } from '~/effect/storage';
 
 /** Multipart overhead allowed on top of the image itself. */
@@ -76,12 +77,18 @@ export const DELETE: RequestHandler = async ({ request, url }) => {
 
 /** Display an image (thumbnails, previews): 302 to a short-lived signed URL. */
 export const GET: RequestHandler = async ({ request, url }) => {
-  await requireAdmin(request);
+  const user = await requireAdmin(request);
   const key = keyParam(url);
 
   return runRouteEffect(
     Effect.gen(function* () {
       const storage = yield* ObjectStorage;
+      // Chats belong to one admin each: only the admin who uploaded an image may view it.
+      const tags = yield* storage.getAgentImageTags(key);
+      if (tags?.owner !== user.id)
+        return yield* Effect.fail(
+          NotFoundError.make({ resource: 'agent_image', message: 'Image not found' })
+        );
       return yield* storage.signAgentImageUrl(key);
     }),
     {

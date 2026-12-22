@@ -7,10 +7,18 @@ export type QueuedMessage = ComposerMessage & { id: string };
 /**
  * Client-side outbox for the agent chat. While a reply streams, new messages pile up here
  * and are sent one at a time as each run finishes normally. Plain data (no Svelte runes) so
- * it stays unit-testable; AgentChat holds the instance in `$state` for reactivity.
+ * it stays unit-testable; AgentChat hands it a `$state` array for reactivity.
  */
 export class MessageQueue {
-  items: QueuedMessage[] = [];
+  /**
+   * The queued messages. Pass a `$state` array to make the queue reactive: Svelte doesn't proxy
+   * class instances, so `$state(new MessageQueue())` alone wouldn't track changes to `items`.
+   */
+  readonly items: QueuedMessage[];
+
+  constructor(items: QueuedMessage[] = []) {
+    this.items = items;
+  }
 
   get size(): number {
     return this.items.length;

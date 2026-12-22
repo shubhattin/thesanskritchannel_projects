@@ -86,7 +86,9 @@
    * Messages typed while a reply streams. Per chat: this view mounts once per chat id
    * (keyed by the page), so switching chats mounts a fresh queue and unmount drops it.
    */
-  const queue = $state(new MessageQueue());
+  // A `$state` array, not `$state(new MessageQueue())`: Svelte doesn't proxy class instances.
+  const queue_items = $state<QueuedMessage[]>([]);
+  const queue = new MessageQueue(queue_items);
   /** The user stopped a run: the queue waits for an explicit send. Cleared on any send. */
   let user_stopped = $state(false);
   /** Attached text in the chat so far, queued messages included (the chat-wide cap). */

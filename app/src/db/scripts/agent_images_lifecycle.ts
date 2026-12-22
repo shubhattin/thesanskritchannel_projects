@@ -13,6 +13,7 @@
 import {
   GetBucketLifecycleConfigurationCommand,
   PutBucketLifecycleConfigurationCommand,
+  type PutBucketLifecycleConfigurationCommandInput,
   S3Client,
   S3ServiceException,
   type LifecycleRule
@@ -57,23 +58,30 @@ const pendingRule: LifecycleRule = {
   Expiration: { Days: 1 }
 };
 
-async function currentRules(): Promise<LifecycleRule[]> {
+/** The bucket's lifecycle config as it is now (the rules and the bucket-wide transition size). */
+async function currentConfig() {
   try {
     const result = await s3.send(new GetBucketLifecycleConfigurationCommand({ Bucket }));
-    return result.Rules ?? [];
+    return {
+      rules: result.Rules ?? [],
+      transitionMinSize: result.TransitionDefaultMinimumObjectSize
+    };
   } catch (cause) {
     if (cause instanceof S3ServiceException && cause.name === 'NoSuchLifecycleConfiguration') {
-      return [];
+      const rules: LifecycleRule[] = [];
+      return { rules, transitionMinSize: undefined };
     }
     throw cause;
   }
 }
 
 async function main() {
-  const before = await currentRules();
+  const { rules: before, transitionMinSize } = await currentConfig();
   const after = [...before.filter((rule) => rule.ID !== RULE_ID), pendingRule];
 
   console.log(`Bucket: ${Bucket}`);
+  // Written back unchanged: leaving it out would reset the bucket's setting to the default.
+  console.log(`Transition default minimum object size: ${transitionMinSize ?? '(not set)'}`);
   console.log('Current lifecycle rules:');
   console.log(JSON.stringify(before, null, 2));
   console.log('Resulting lifecycle rules:');
@@ -83,12 +91,12 @@ async function main() {
     console.log('Dry run: nothing written. Re-run with --apply to write this configuration.');
     return;
   }
-  await s3.send(
-    new PutBucketLifecycleConfigurationCommand({
-      Bucket,
-      LifecycleConfiguration: { Rules: after }
-    })
-  );
+  const input: PutBucketLifecycleConfigurationCommandInput = {
+    Bucket,
+    LifecycleConfiguration: { Rules: after }
+  };
+  if (transitionMinSize) input.TransitionDefaultMinimumObjectSize = transitionMinSize;
+  await s3.send(new PutBucketLifecycleConfigurationCommand(input));
   console.log(`Applied: rule ${RULE_ID} is in place.`);
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collectSearchSources } from './web_search';
+import { collectSearchSources, searchSucceeded } from './web_search';
 
 describe('collectSearchSources', () => {
   it('merges URL sources and parallel_search results, without duplicates', () => {
@@ -39,5 +39,18 @@ describe('collectSearchSources', () => {
         ]
       )
     ).toEqual([]);
+  });
+});
+
+describe('searchSucceeded', () => {
+  it('needs a parallel_search result, not an error or another tool', () => {
+    expect(searchSucceeded([])).toBe(false);
+    expect(
+      searchSucceeded([{ toolName: 'parallel_search', output: { error: 'timeout', message: 'x' } }])
+    ).toBe(false);
+    expect(searchSucceeded([{ toolName: 'other', output: { results: [] } }])).toBe(false);
+    expect(
+      searchSucceeded([{ toolName: 'parallel_search', output: { search_id: 's', results: [] } }])
+    ).toBe(true);
   });
 });

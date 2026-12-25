@@ -14,6 +14,18 @@ const parallel_search_output_schema = z.object({
 
 type SearchSource = WebSearchOutput['sources'][number];
 
+export const NO_SEARCH_SUMMARY =
+  'No web search was performed or it failed; do not treat this as sourced.';
+
+/** Whether any step got `parallel_search` results back (not just an error). */
+export function searchSucceeded(toolResults: ReadonlyArray<{ toolName: string; output: unknown }>) {
+  return toolResults.some(
+    (result) =>
+      result.toolName === 'parallel_search' &&
+      parallel_search_output_schema.safeParse(result.output).success
+  );
+}
+
 /** The URL sources of a search, from `result.sources` and from `parallel_search` results. */
 export function collectSearchSources(
   sources: ReadonlyArray<{ sourceType: string; url?: string; title?: string }>,
@@ -65,15 +77,18 @@ export function createWebSearchTool(
         providerOptions: GATEWAY_PROVIDER_OPTIONS,
         abortSignal
       });
-      const sources = collectSearchSources(
-        result.sources,
-        result.steps.flatMap((step) => step.toolResults)
-      );
+      const toolResults = result.steps.flatMap((step) => step.toolResults);
       const cost = result.steps.reduce(
         (sum, step) => sum + extractStepCost(step.providerMetadata, searchModelId, step.usage),
         0
       );
-      return { summary: result.text, sources, cost };
+      // An answer without a search would be the model's memory passed off as web findings.
+      if (!searchSucceeded(toolResults)) return { summary: NO_SEARCH_SUMMARY, sources: [], cost };
+      return {
+        summary: result.text,
+        sources: collectSearchSources(result.sources, toolResults),
+        cost
+      };
     }
   });
 }

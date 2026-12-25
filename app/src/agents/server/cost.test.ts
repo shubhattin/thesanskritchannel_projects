@@ -62,6 +62,14 @@ describe('extractStepCost', () => {
 });
 
 describe('estimateTokenCost', () => {
+  it("matches direct providers' bare IDs, dots and dashes alike", () => {
+    const usage = { inputTokens: 1_000_000, outputTokens: 0 };
+    expect(estimateTokenCost('claude-sonnet-5-5', usage)).toBeCloseTo(2);
+    expect(estimateTokenCost('claude-sonnet-5.5', usage)).toBeCloseTo(2);
+    expect(estimateTokenCost('gpt-6.3-astra', usage)).toBeCloseTo(8);
+    expect(estimateTokenCost('gpt-6-3-astra', usage)).toBeCloseTo(8);
+  });
+
   it('prices cache writes and derives uncached input when not reported', () => {
     // claude-opus-5.5: (1M − 600K − 100K) × $4 + 600K × $0.20 + 100K × $5 + 10K × $20 per 1M
     const cost = estimateTokenCost('anthropic/claude-opus-5.5', {

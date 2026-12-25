@@ -1,10 +1,11 @@
 import { z } from 'zod';
+// Relative on purpose: `site/` compiles this file too and maps `~/lib` to its own `src/lib`.
 import {
   CLAUDE_OPUS_5_5,
   CLAUDE_SONNET_5_5,
   GPT_6_1_SOL,
   GPT_6_LUNA
-} from '~/lib/ai/gateway_models';
+} from '../lib/ai/gateway_models';
 
 /**
  * Models the admin agent can run, all through Vercel AI Gateway: one provider, and every reply

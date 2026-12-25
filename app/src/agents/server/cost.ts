@@ -40,13 +40,22 @@ const MODEL_TOKEN_RATES = new Map<string, TokenRates>([
   [CLAUDE_OPUS_5_5, { input: 4, cacheRead: 0.2, cacheWrite: 5, output: 20 }]
 ]);
 
+/**
+ * The rates for a model ID: the gateway ID itself, or a direct provider's bare ID, with `.` and
+ * `-` treated alike (`claude-sonnet-5-5` → `anthropic/claude-sonnet-5.5`).
+ */
+const bareKey = (modelId: string) => (modelId.split('/').at(-1) ?? modelId).replaceAll('.', '-');
+const RATES_BY_BARE_ID = new Map([...MODEL_TOKEN_RATES].map(([id, rates]) => [bareKey(id), rates]));
+const ratesFor = (modelId: string) =>
+  MODEL_TOKEN_RATES.get(modelId) ?? RATES_BY_BARE_ID.get(bareKey(modelId));
+
 export type CostUsage = Pick<LanguageModelUsage, 'inputTokens' | 'outputTokens'> & {
   inputTokenDetails?: Partial<LanguageModelUsage['inputTokenDetails']>;
 };
 
 /** Tokens × list price: uncached input, cache reads, cache writes and output priced separately. */
 export function estimateTokenCost(modelId: string, usage: CostUsage): number {
-  const rates = MODEL_TOKEN_RATES.get(modelId);
+  const rates = ratesFor(modelId);
   if (!rates) return 0;
   const cacheRead = usage.inputTokenDetails?.cacheReadTokens ?? 0;
   const cacheWrite = usage.inputTokenDetails?.cacheWriteTokens ?? 0;

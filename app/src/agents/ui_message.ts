@@ -77,8 +77,8 @@ export type AgentUITools = {
 export type AgentMessageMetadata = {
   model?: AgentModelId;
   /**
-   * USD actually charged for this reply (every model step plus web searches), as reported by
-   * OpenRouter. Summed across the requests of a reply.
+   * USD charged for this reply (every model step plus web searches), as the provider reports it
+   * (Vercel AI Gateway), else estimated from tokens. Summed across the requests of a reply.
    */
   cost?: number;
   usage?: {

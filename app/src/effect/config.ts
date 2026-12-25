@@ -18,7 +18,11 @@ export type AppConfigInput = SharedConfigInput & {
   awsSecretAccessKey: string;
   awsS3BucketName: string;
   openaiApiKey: string;
-  openrouterApiKey: string;
+  /**
+   * Vercel AI Gateway key. Only for local / non-Vercel runs: on Vercel the gateway
+   * authenticates through OIDC, so this stays unset there.
+   */
+  aiGatewayApiKey?: string;
   qstashToken: string;
   qstashCurrentSigningKey: string;
   qstashNextSigningKey: string;
@@ -75,7 +79,7 @@ const AppConfigSchema = Schema.Struct({
   awsSecretAccessKey: NonEmptyString,
   awsS3BucketName: NonEmptyString,
   openaiApiKey: NonEmptyString,
-  openrouterApiKey: NonEmptyString,
+  aiGatewayApiKey: Schema.optional(NonEmptyString),
   qstashToken: NonEmptyString,
   qstashCurrentSigningKey: NonEmptyString,
   qstashNextSigningKey: NonEmptyString,
@@ -111,7 +115,7 @@ type AppRedactedKeys =
   | SharedRedactedKeys
   | 'awsSecretAccessKey'
   | 'openaiApiKey'
-  | 'openrouterApiKey'
+  | 'aiGatewayApiKey'
   | 'qstashToken'
   | 'qstashCurrentSigningKey'
   | 'qstashNextSigningKey'
@@ -122,7 +126,7 @@ export type AppConfigValue = Omit<AppConfigDecoded, AppRedactedKeys> & {
   readonly upstashRedisToken: Redacted.Redacted<string>;
   readonly awsSecretAccessKey: Redacted.Redacted<string>;
   readonly openaiApiKey: Redacted.Redacted<string>;
-  readonly openrouterApiKey: Redacted.Redacted<string>;
+  readonly aiGatewayApiKey: Redacted.Redacted<string> | undefined;
   readonly qstashToken: Redacted.Redacted<string>;
   readonly qstashCurrentSigningKey: Redacted.Redacted<string>;
   readonly qstashNextSigningKey: Redacted.Redacted<string>;
@@ -168,7 +172,7 @@ const decodeApp = (input: AppConfigInput) => {
     awsSecretAccessKey: Redacted.make(data.awsSecretAccessKey),
     awsS3BucketName: data.awsS3BucketName,
     openaiApiKey: Redacted.make(data.openaiApiKey),
-    openrouterApiKey: Redacted.make(data.openrouterApiKey),
+    aiGatewayApiKey: data.aiGatewayApiKey ? Redacted.make(data.aiGatewayApiKey) : undefined,
     qstashToken: Redacted.make(data.qstashToken),
     qstashCurrentSigningKey: Redacted.make(data.qstashCurrentSigningKey),
     qstashNextSigningKey: Redacted.make(data.qstashNextSigningKey),

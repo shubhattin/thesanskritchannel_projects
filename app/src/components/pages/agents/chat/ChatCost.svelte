@@ -37,7 +37,7 @@
         </span>
       {/if}
       <span class="text-muted-foreground/70"
-        >As charged by OpenRouter, cache discounts included; chat titles not counted.</span
+        >Actual provider cost, cache discounts included; chat titles not counted.</span
       >
     </Popover.Content>
   </Popover.Root>

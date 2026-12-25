@@ -10,7 +10,7 @@ import {
   SANSKRIT_SYSTEM_PROMPT,
   USER_PROMPT
 } from './translation_prompt';
-import { resolveOpenRouterTextModel, text_model_custom_options } from './providers';
+import { resolveTextModel, text_model_custom_options } from './providers';
 import type { AiProvider } from '~/effect/ai';
 
 type translation_prompt_yaml_type = {
@@ -59,7 +59,7 @@ export const translate_func = (
       lang
     });
 
-    const modelInstance = yield* resolveOpenRouterTextModel(model);
+    const modelInstance = yield* resolveTextModel(model);
 
     return yield* Effect.promise(async (): Promise<TranslationOutput> => {
       try {

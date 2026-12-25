@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { Chat } from '@ai-sdk/svelte';
   import { DefaultChatTransport } from 'ai';
   import { useQueryClient } from '@tanstack/svelte-query';
@@ -108,14 +108,13 @@
 
   const send = (message: ComposerMessage) => {
     sent_locally = true;
-    stick_to_bottom = true;
     user_stopped = false;
     void chat.sendMessage({ parts: toUserParts(message) }, { body: { model } });
+    follow_bottom_after_render();
   };
 
   const enqueue = (message: ComposerMessage) => {
     queue.enqueue(message);
-    stick_to_bottom = true;
   };
 
   const stop = () => {
@@ -195,20 +194,84 @@
   });
 
   // Follow the reply while the admin is at the bottom; stop following once they scroll up.
+  const SCROLL_KEYS = new Set(['ArrowUp', 'Home', 'PageUp', ' ']);
   let viewport = $state<HTMLDivElement | null>(null);
   let content = $state<HTMLDivElement | null>(null);
   let stick_to_bottom = $state(true);
+  let auto_scrolling = false;
+  let auto_scroll_timer: ReturnType<typeof setTimeout> | null = null;
+  let last_scroll_top = 0;
 
-  const scroll_to_bottom = (behavior: ScrollBehavior = 'auto') =>
-    viewport?.scrollTo({ top: viewport.scrollHeight, behavior });
+  const clear_auto_scrolling = () => {
+    auto_scrolling = false;
+    if (auto_scroll_timer !== null) {
+      clearTimeout(auto_scroll_timer);
+      auto_scroll_timer = null;
+    }
+  };
+
+  const mark_auto_scrolling = (ms: number) => {
+    clear_auto_scrolling();
+    auto_scrolling = true;
+    auto_scroll_timer = setTimeout(() => {
+      auto_scrolling = false;
+      auto_scroll_timer = null;
+    }, ms);
+  };
+
+  const scroll_to_bottom = (behavior: ScrollBehavior = 'auto') => {
+    stick_to_bottom = true;
+    if (!viewport) return;
+    mark_auto_scrolling(behavior === 'smooth' ? 600 : 120);
+    viewport.scrollTo({ top: viewport.scrollHeight, behavior });
+    last_scroll_top = viewport.scrollTop;
+  };
+
+  const follow_bottom_after_render = () => {
+    stick_to_bottom = true;
+    void tick().then(() => {
+      if (stick_to_bottom) scroll_to_bottom('auto');
+    });
+  };
+
+  const can_scroll = () => viewport !== null && viewport.scrollHeight - viewport.clientHeight > 8;
+
+  const detach_on_user_scroll_up = () => {
+    clear_auto_scrolling();
+    if (can_scroll() && viewport && viewport.scrollTop > 0) {
+      stick_to_bottom = false;
+    }
+  };
 
   $effect(() => {
-    if (!content) return;
+    if (!viewport || !content) return;
+    const el = viewport;
+    const on_wheel = (event: WheelEvent) => {
+      if (event.deltaY < 0) detach_on_user_scroll_up();
+    };
+    const on_touch_start = () => clear_auto_scrolling();
+    const on_key_down = (event: KeyboardEvent) => {
+      if (SCROLL_KEYS.has(event.key)) detach_on_user_scroll_up();
+    };
+    el.addEventListener('wheel', on_wheel, { passive: true });
+    el.addEventListener('touchstart', on_touch_start, { passive: true });
+    el.addEventListener('keydown', on_key_down);
     const observer = new ResizeObserver(() => {
-      if (stick_to_bottom) scroll_to_bottom();
+      if (!can_scroll()) {
+        stick_to_bottom = true;
+      } else if (stick_to_bottom) {
+        scroll_to_bottom('auto');
+      }
     });
     observer.observe(content);
-    return () => observer.disconnect();
+    observer.observe(el);
+    return () => {
+      el.removeEventListener('wheel', on_wheel);
+      el.removeEventListener('touchstart', on_touch_start);
+      el.removeEventListener('keydown', on_key_down);
+      observer.disconnect();
+      clear_auto_scrolling();
+    };
   });
 </script>
 
@@ -263,11 +326,18 @@
     {:else}
       <div
         bind:this={viewport}
-        class="h-full overflow-y-auto"
+        class="h-full overflow-y-auto overscroll-contain"
         onscroll={() => {
           if (!viewport) return;
-          const gap = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
-          stick_to_bottom = gap < 80;
+          const top = viewport.scrollTop;
+          const gap = viewport.scrollHeight - top - viewport.clientHeight;
+          const scrolled_up = top < last_scroll_top - 1;
+          last_scroll_top = top;
+          if (gap < 80) {
+            stick_to_bottom = true;
+          } else if (scrolled_up && !auto_scrolling) {
+            stick_to_bottom = false;
+          }
         }}
       >
         <div
@@ -322,7 +392,10 @@
                   size="xs"
                   variant="outline"
                   class="self-start"
-                  onclick={() => void chat.regenerate({ body: { model } })}
+                  onclick={() => {
+                    void chat.regenerate({ body: { model } });
+                    follow_bottom_after_render();
+                  }}
                 >
                   <RotateCcw />
                   Retry
@@ -338,10 +411,7 @@
           size="icon-sm"
           aria-label="Scroll to bottom"
           class="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full shadow-sm"
-          onclick={() => {
-            stick_to_bottom = true;
-            scroll_to_bottom('smooth');
-          }}
+          onclick={() => scroll_to_bottom('smooth')}
         >
           <ArrowDown />
         </Button>

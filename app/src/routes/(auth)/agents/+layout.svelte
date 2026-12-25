@@ -15,7 +15,7 @@
   <aside class="hidden w-72 shrink-0 flex-col border-r border-border/70 bg-muted/20 pt-3 md:flex">
     <ChatHistory />
   </aside>
-  <main class="flex min-w-0 flex-1 flex-col">
+  <main class="flex min-h-0 min-w-0 flex-1 flex-col">
     {@render children()}
   </main>
 </div>

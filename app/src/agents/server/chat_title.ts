@@ -21,7 +21,7 @@ export const generateChatTitle = Effect.fn('agents.generate_chat_title')(functio
       instructions:
         'Write a 2–6 word title for a chat that starts with the message below. Title case, no quotes, no trailing period. Keep Sanskrit words as written.',
       prompt: firstMessage.slice(0, 2_000),
-      providerOptions: { openai: { reasoningEffort: 'none' } },
+      reasoning: 'none',
       abortSignal: AbortSignal.timeout(20_000)
     });
     const title = text.trim().replace(/^["'“]|["'”.]$/g, '');

@@ -1,6 +1,6 @@
 import { Effect } from 'effect';
 import { isStepCount, ToolLoopAgent, type Tool } from 'ai';
-import { AiProvider } from '~/effect/ai';
+import { AiProvider, GATEWAY_PROVIDER_OPTIONS } from '~/effect/ai';
 import { AGENT_MODELS, AGENT_UTILITY_MODEL, type AgentModelId } from '~/agents/models';
 import { agentInstructionSections, toSystemMessages } from '~/agents/prompts/instructions';
 import { buildProjectsContext } from '~/agents/prompts/projects_context';
@@ -23,7 +23,7 @@ export const resolveAgentModel = Effect.fn('agents.resolve_model')(function* (
   modelId: AgentModelId
 ) {
   const ai = yield* AiProvider;
-  return ai.openrouterModel(AGENT_MODELS[modelId].providerModelId);
+  return ai.gatewayModel(AGENT_MODELS[modelId].providerModelId);
 });
 
 /** Everything the agent reads before the conversation (also shown in the Context dialog). */
@@ -40,18 +40,25 @@ export const loadInstructionSections = Effect.fn('agents.load_instructions')(fun
 export const createAgent = Effect.fn('agents.create_agent')(function* (modelId: AgentModelId) {
   const model = yield* resolveAgentModel(modelId);
   const searchModel = yield* resolveAgentModel(AGENT_UTILITY_MODEL);
+  const { gateway } = yield* AiProvider;
   const sections = yield* loadInstructionSections();
   const tools: AgentTools = {
     sql_query: sqlQueryTool,
     search_texts: searchTextsTool,
-    web_search: createWebSearchTool(searchModel)
+    web_search: createWebSearchTool(
+      searchModel,
+      AGENT_MODELS[AGENT_UTILITY_MODEL].providerModelId,
+      gateway
+    )
   };
   const agent = new ToolLoopAgent({
     model,
     instructions: toSystemMessages(sections),
     tools,
     stopWhen: isStepCount(MAX_STEPS),
-    providerOptions: { openrouter: { reasoning: { effort: 'medium' } } }
+    reasoning: 'medium',
+    // Automatic prompt caching: the system prompt and the history are read from cache next turn.
+    providerOptions: GATEWAY_PROVIDER_OPTIONS
   });
   return { agent, tools };
 });

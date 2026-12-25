@@ -8,22 +8,17 @@ export const translation_out_schema = z
   .describe(
     'This object will contain the translated text and the index of the shloka to be generated.'
   );
-const AI_TEXT_MODELS = [
-  'gpt-5.2',
-  'gpt-5.6-terra',
-  'gpt-5.6-luna',
-  'gpt-5.6-sol',
-  'gemini-4-neon'
-] as const;
+/** Short names; each maps to a Vercel AI Gateway model ID in `./providers` (TEXT_MODEL_IDS). */
+const AI_TEXT_MODELS = ['gpt-5.2', 'gpt-6-luna', 'gpt-6.3-astra', 'gemini-4-neon'] as const;
 export type ai_text_models_type = (typeof AI_TEXT_MODELS)[number];
 
 export const text_models_enum = z.enum(AI_TEXT_MODELS);
 
 /**
- * Default balanced model for translation work (client-safe).
+ * Default model for translation work, single and batch, run at low reasoning (client-safe).
  * Must stay an OpenAI model: batch translation sends it to the OpenAI Batch API.
  */
-export const DEFAULT_TEXT_AI_MODEL: ai_text_models_type = 'gpt-5.6-terra';
+export const DEFAULT_TEXT_AI_MODEL: ai_text_models_type = 'gpt-6.3-astra';
 
 /** Default model for shloka image-prompt generation (AI Image Generator, single + batch). */
 export const DEFAULT_IMAGE_PROMPT_TEXT_AI_MODEL: ai_text_models_type = 'gemini-4-neon';
@@ -97,17 +92,13 @@ export type image_output_type = z.infer<typeof persisted_image_schema>;
 /** For frontend info */
 export const TEXT_MODEL_LIST_INFO = {
   'gpt-5.2': ['gpt 5.2', '400K token context window\n$1.75/1M Input tokens & $14/1M Output tokens'],
-  'gpt-5.6-luna': [
-    'gpt 5.6-luna',
-    '1M token context window\n$1.00/1M Input tokens & $6/1M Output tokens'
+  'gpt-6-luna': [
+    'gpt 6-luna',
+    '1M token context window\n$0.10/1M Input tokens & $0.50/1M Output tokens'
   ],
-  'gpt-5.6-terra': [
-    'gpt 5.6-terra',
-    '1M token context window\n$2.50/1M Input tokens & $15/1M Output tokens'
-  ],
-  'gpt-5.6-sol': [
-    'gpt 5.6-sol',
-    '1M token context window\n$5.00/1M Input tokens & $30/1M Output tokens'
+  'gpt-6.3-astra': [
+    'gpt 6.3-astra',
+    '1M token context window\n$8.00/1M Input tokens & $40/1M Output tokens'
   ],
   'gemini-4-neon': [
     'gemini 4 neon',

@@ -31,7 +31,6 @@ import {
   setChatStreaming
 } from '~/agents/server/chat_store';
 import { generateChatTitle } from '~/agents/server/chat_title';
-import { withHistoryCacheBreakpoint } from '~/agents/server/chat_messages';
 import { createAgent } from '~/agents/server/create_agent';
 import { createReplyMeter } from '~/agents/server/cost';
 import {
@@ -196,12 +195,11 @@ export const POST: RequestHandler = async ({ request, url }) => {
       const stopWatching = watchForStop(id, stop);
       const result = yield* Effect.promise(async () =>
         agent.stream({
-          prompt: withHistoryCacheBreakpoint(
-            await convertToModelMessages<AgentUIMessage>(messages, {
-              tools,
-              convertDataPart: dataPartConverter(imageBytes)
-            })
-          ),
+          // The agent's `caching: 'auto'` gateway option caches this history for the next turn.
+          prompt: await convertToModelMessages<AgentUIMessage>(messages, {
+            tools,
+            convertDataPart: dataPartConverter(imageBytes)
+          }),
           abortSignal: stop.signal
         })
       ).pipe(

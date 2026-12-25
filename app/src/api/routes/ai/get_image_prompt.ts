@@ -8,7 +8,7 @@ import { CACHE } from '~/utils/cache.server/cached_loader.server';
 import { get_project_by_key, get_project_info_by_id } from '~/utils/project/list.server';
 import { get_path_params } from '~/state/project_list';
 import { lang_list_obj } from '~/state/lang_list';
-import { text_model_custom_options, resolveOpenRouterTextModel } from './providers';
+import { text_model_custom_options, resolveTextModel } from './providers';
 import { runTrpcEffect } from '~/effect/app_runtime.server';
 import { dbRun } from '~/effect/database';
 import { DEFAULT_IMAGE_SYSTEM_PROMPT } from './image_prompt_defaults';
@@ -116,7 +116,7 @@ export const get_image_prompt_func = (input: GetImagePromptInput) =>
         });
     }
 
-    const modelInstance = yield* resolveOpenRouterTextModel(model);
+    const modelInstance = yield* resolveTextModel(model);
     // Fail fast on a deleted or empty template: silently falling back would burn
     // real model spend on the wrong prompt while metadata claims the template id.
     let system_prompt = DEFAULT_IMAGE_SYSTEM_PROMPT;

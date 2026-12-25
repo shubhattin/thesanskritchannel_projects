@@ -63,7 +63,8 @@ export const loadAppConfigInput = (): AppConfigInput => {
     awsSecretAccessKey: orEmpty(v('AWS_SECRET_ACCESS_KEY')),
     awsS3BucketName: orEmpty(v('AWS_S3_FILES_BUCKET_NAME')),
     openaiApiKey: orEmpty(v('OPENAI_API_KEY')),
-    openrouterApiKey: orEmpty(v('OPENROUTER_API_KEY')),
+    // Optional: unset on Vercel, where the AI Gateway authenticates through OIDC.
+    aiGatewayApiKey: v('AI_GATEWAY_API_KEY') || undefined,
     qstashToken: orEmpty(v('QSTASH_TOKEN')),
     qstashCurrentSigningKey: orEmpty(v('QSTASH_CURRENT_SIGNING_KEY')),
     qstashNextSigningKey: orEmpty(v('QSTASH_NEXT_SIGNING_KEY')),

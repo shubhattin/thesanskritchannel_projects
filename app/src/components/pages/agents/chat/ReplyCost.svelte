@@ -24,9 +24,7 @@
         {#if label}· {label}{/if}
       </span>
       {#if tokens}<span class="text-muted-foreground tabular-nums">{tokens}</span>{/if}
-      <span class="text-muted-foreground/70"
-        >As charged by OpenRouter, cache discounts included.</span
-      >
+      <span class="text-muted-foreground/70">Actual provider cost, cache discounts included.</span>
     </Popover.Content>
   </Popover.Root>
 {/if}

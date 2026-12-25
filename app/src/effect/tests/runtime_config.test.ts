@@ -25,7 +25,6 @@ const sampleApp = (): AppConfigInput => ({
   awsSecretAccessKey: 'secret',
   awsS3BucketName: 'bucket',
   openaiApiKey: 'sk-test',
-  openrouterApiKey: 'or-test',
   qstashToken: 'qstash-token',
   qstashCurrentSigningKey: 'sig_current',
   qstashNextSigningKey: 'sig_next',

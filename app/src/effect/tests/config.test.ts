@@ -28,7 +28,6 @@ const sampleApp = (): AppConfigInput => ({
   awsSecretAccessKey: 'secret',
   awsS3BucketName: 'bucket',
   openaiApiKey: 'sk-test',
-  openrouterApiKey: 'or-test',
   qstashToken: 'qstash-token',
   qstashCurrentSigningKey: 'sig_current',
   qstashNextSigningKey: 'sig_next',
@@ -137,6 +136,21 @@ describe('config layers', () => {
       }).pipe(Effect.provide(AppConfig.layer(sampleApp())))
     );
     expect(Exit.isSuccess(exit)).toBe(true);
+  });
+
+  it('leaves the AI Gateway key optional (Vercel authenticates through OIDC)', async () => {
+    const unset = await Effect.runPromise(
+      Effect.gen(function* () {
+        return (yield* AppConfig).aiGatewayApiKey;
+      }).pipe(Effect.provide(AppConfig.layer(sampleApp())))
+    );
+    expect(unset).toBeUndefined();
+    const set = await Effect.runPromise(
+      Effect.gen(function* () {
+        return (yield* AppConfig).aiGatewayApiKey;
+      }).pipe(Effect.provide(AppConfig.layer({ ...sampleApp(), aiGatewayApiKey: 'gw-test' })))
+    );
+    expect(set && Redacted.value(set)).toBe('gw-test');
   });
 
   it('rejects empty AppConfig secrets', async () => {

@@ -16,7 +16,7 @@ Used for managing all content that powers the public site — texts, translation
 
 ### AI & Tools
 
-- **AI-assisted translation** — LLM-powered translation via OpenRouter, OpenAI, and Vercel AI SDK
+- **AI-assisted translation** — LLM-powered translation via Vercel AI Gateway, OpenAI, and Vercel AI SDK
 - **Grammar analyzer** — AI-powered sandhi breakdown, vibhakti, lakara, and word-meaning analysis
 - **Image generation** — Generate shloka images and other assets
 - **Image tool** — Canvas-based editor (Konva.js) for rendering Sanskrit text as shareable images
@@ -38,7 +38,7 @@ Used for managing all content that powers the public site — texts, translation
 | UI        | shadcn-svelte, TailwindCSS v4        |
 | Database  | PlanetScale PostgreSQL + Drizzle ORM |
 | Cache     | Upstash Redis                        |
-| AI        | OpenRouter, OpenAI, Vercel AI SDK    |
+| AI        | Vercel AI Gateway, OpenAI, AI SDK    |
 | Auth      | Better Auth (Google OAuth)           |
 | API       | tRPC                                 |
 | Deploy    | Netlify / Vercel                     |

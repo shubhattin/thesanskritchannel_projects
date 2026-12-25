@@ -1,8 +1,15 @@
 import { Context, Effect, Layer, Redacted, Schedule } from 'effect';
 import OpenAI from 'openai';
 import { createOpenAI, type OpenAIImageModelGenerationOptions } from '@ai-sdk/openai';
-import { createOpenRouter } from '@openrouter/ai-sdk-provider';
-import { generateImage, generateText, Output, type LanguageModel } from 'ai';
+import {
+  createGateway,
+  gateway as defaultGateway,
+  generateImage,
+  generateText,
+  Output,
+  type GatewayModelId,
+  type LanguageModel
+} from 'ai';
 import type { ZodType } from 'zod';
 import { AppConfig } from './config';
 import { AiProviderError } from './errors';
@@ -17,20 +24,35 @@ const tryAi = <A>(operation: string, provider: string, run: () => Promise<A>) =>
  *  `Schedule.recurs(2)` → 1 initial attempt + 2 retries = 3 total tries. */
 export const aiRetryPolicy = Schedule.recurs(2);
 
+/** Vercel AI Gateway provider: language, transcription models and gateway tools. */
+export type GatewayProvider = ReturnType<typeof createGateway>;
+
+/** Reasoning effort, as the AI SDK's call-level `reasoning` option takes it. */
+export type ReasoningEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+
+/**
+ * Request-level gateway options for every text call: automatic prompt caching, which the Gateway
+ * applies per provider (cache breakpoints for Anthropic, prefix caching for OpenAI and Google).
+ */
+export const GATEWAY_PROVIDER_OPTIONS = { gateway: { caching: 'auto' } } as const;
+
 export class AiProvider extends Context.Service<
   AiProvider,
   {
-    readonly openrouterModel: (modelId: string) => LanguageModel;
-    /** Direct OpenAI (Responses API) model — used by the admin agent for GPT models. */
+    /** Any text model on Vercel AI Gateway, by its gateway ID (`~/lib/ai/gateway_models`). */
+    readonly gatewayModel: (modelId: GatewayModelId) => LanguageModel;
+    /** The gateway itself, for its transcription models and provider-executed tools. */
+    readonly gateway: GatewayProvider;
+    /** Direct OpenAI (Responses API) model. */
     readonly openaiModel: (modelId: string) => LanguageModel;
     readonly generateObject: <T>(input: {
       operation: string;
-      provider: 'openrouter' | 'openai';
+      provider: 'gateway' | 'openai';
       model: LanguageModel;
       instructions: string;
       prompt: string;
       schema: ZodType<T>;
-      openrouterReasoningEffort?: 'low' | 'medium' | 'high';
+      reasoning?: ReasoningEffort;
     }) => Effect.Effect<T, AiProviderError>;
     readonly generateImageBase64: (input: {
       prompt: string;
@@ -45,43 +67,37 @@ export class AiProvider extends Context.Service<
     Effect.gen(function* () {
       const config = yield* AppConfig;
       const openaiKey = Redacted.value(config.openaiApiKey);
-      const openrouterKey = Redacted.value(config.openrouterApiKey);
       const openaiSdk = new OpenAI({ apiKey: openaiKey });
       const openai = createOpenAI({ apiKey: openaiKey });
-      const openrouter = createOpenRouter({ apiKey: openrouterKey });
+      // An explicit key for local / non-Vercel runs; otherwise the default gateway, which reads
+      // AI_GATEWAY_API_KEY or, deployed on Vercel, authenticates through OIDC.
+      const gateway: GatewayProvider = config.aiGatewayApiKey
+        ? createGateway({ apiKey: Redacted.value(config.aiGatewayApiKey) })
+        : defaultGateway;
 
       return {
-        openrouterModel: (modelId: string) => openrouter(modelId),
+        gatewayModel: (modelId: GatewayModelId) => gateway(modelId),
+        gateway,
         openaiModel: (modelId: string) => openai(modelId),
         openaiSdk,
         generateObject: <T>(input: {
           operation: string;
-          provider: 'openrouter' | 'openai';
+          provider: 'gateway' | 'openai';
           model: LanguageModel;
           instructions: string;
           prompt: string;
           schema: ZodType<T>;
-          openrouterReasoningEffort?: 'low' | 'medium' | 'high';
+          reasoning?: ReasoningEffort;
         }) =>
           tryAi(input.operation, input.provider, async () => {
-            const response = input.openrouterReasoningEffort
-              ? await generateText({
-                  model: input.model,
-                  instructions: input.instructions,
-                  prompt: input.prompt,
-                  output: Output.object({ schema: input.schema }),
-                  providerOptions: {
-                    openrouter: {
-                      reasoning: { effort: input.openrouterReasoningEffort }
-                    }
-                  }
-                })
-              : await generateText({
-                  model: input.model,
-                  instructions: input.instructions,
-                  prompt: input.prompt,
-                  output: Output.object({ schema: input.schema })
-                });
+            const response = await generateText({
+              model: input.model,
+              instructions: input.instructions,
+              prompt: input.prompt,
+              output: Output.object({ schema: input.schema }),
+              reasoning: input.reasoning,
+              providerOptions: input.provider === 'gateway' ? GATEWAY_PROVIDER_OPTIONS : undefined
+            });
             if (!response.output) {
               throw new Error(`Empty AI output for operation: ${input.operation}`);
             }

@@ -1,8 +1,15 @@
 import { z } from 'zod';
+import {
+  CLAUDE_OPUS_5_5,
+  CLAUDE_SONNET_5_5,
+  GPT_6_1_SOL,
+  GPT_6_LUNA
+} from '~/lib/ai/gateway_models';
 
 /**
- * Models the admin agent can run, all through OpenRouter: one provider, and every reply reports
- * the actual cost charged (cache discounts included), which the chat adds up.
+ * Models the admin agent can run, all through Vercel AI Gateway: one provider, and every reply
+ * reports the actual cost charged (cache discounts included), which the chat adds up.
+ * `providerModelId` is the Vercel AI Gateway model ID.
  */
 export const AGENT_MODEL_IDS = [
   'gpt-6-luna',
@@ -17,22 +24,22 @@ export const AGENT_MODELS = {
   'gpt-6-luna': {
     label: 'GPT-6 Luna',
     hint: 'Fast and cheap — everyday questions',
-    providerModelId: 'openai/gpt-6-luna'
+    providerModelId: GPT_6_LUNA
   },
   'gpt-6.1-sol': {
     label: 'GPT-6.1 Sol',
     hint: 'Stronger reasoning — harder questions',
-    providerModelId: 'openai/gpt-6.1-sol'
+    providerModelId: GPT_6_1_SOL
   },
   'claude-sonnet-5.5': {
     label: 'Claude Sonnet 5.5',
     hint: 'Strong writer — summaries and explanations',
-    providerModelId: 'anthropic/claude-sonnet-5.5'
+    providerModelId: CLAUDE_SONNET_5_5
   },
   'claude-opus-5.5': {
     label: 'Claude Opus 5.5',
     hint: 'Best quality — heavier analysis',
-    providerModelId: 'anthropic/claude-opus-5.5'
+    providerModelId: CLAUDE_OPUS_5_5
   }
 } as const satisfies Record<AgentModelId, { label: string; hint: string; providerModelId: string }>;
 

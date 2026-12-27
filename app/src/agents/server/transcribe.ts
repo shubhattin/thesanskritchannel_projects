@@ -32,7 +32,7 @@ const transcribeWith = (gateway: GatewayProvider, model: string, audio: Uint8Arr
 
 /** Speech → text for the agent chat's voice input (a WAV recorded in the browser). */
 export const transcribeAudio = Effect.fn('agents.transcribe_audio')(function* (audio: Blob) {
-  const { gateway } = yield* AiProvider;
+  const { gateway } = yield* AiProvider.clients;
   const bytes = new Uint8Array(yield* Effect.promise(() => audio.arrayBuffer()));
   const [primary, fallback] = TRANSCRIBE_MODELS;
   const text = yield* transcribeWith(gateway, primary, bytes).pipe(

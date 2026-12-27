@@ -6,11 +6,8 @@ import { user_project_join, user_project_language_join } from '~/db/schema';
 import { eq } from 'drizzle-orm';
 import { get_languages_for_project_user } from './project/project';
 import { fetch_get, fetch_post } from '~/tools/fetch';
-import {
-  APP_SCOPE_ID_PROJECT_PORTAL,
-  APP_SCOPES_ENUM,
-  type AppScopeEnum
-} from '~/state/data_types';
+import { APP_SCOPE_ID_PROJECT_PORTAL } from '~/state/app_scopes';
+import { APP_SCOPES_ENUM, type AppScopeEnum } from '~/state/data_types';
 import { get_user_app_scope_status } from '~/utils/auth/app_scope_utils.server';
 import { runTrpcEffect } from '~/effect/app_runtime.server';
 import { AppConfig } from '~/effect/config';

@@ -1,6 +1,6 @@
 import { writable } from 'svelte/store';
 import type { script_list_type } from '~/state/lang_list';
-import { DEFAULT_TEXT_AI_MODEL, type ai_text_models_type } from '~/api/routes/ai/ai_types';
+import { DEFAULT_TEXT_AI_MODEL, type ai_text_models_type } from '~/api/routes/ai/ai_models';
 
 export type ProjectState = {
   project_key: string;

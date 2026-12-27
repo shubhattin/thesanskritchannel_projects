@@ -110,8 +110,7 @@ const throwGateError = (gate: {
 };
 
 const getOpenAiClient = Effect.fn('batch_ai_image.getOpenAiClient')(function* () {
-  const { client } = yield* OpenAiBatchClient;
-  return client;
+  return yield* OpenAiBatchClient.client;
 });
 
 const require_project_path_row = Effect.fn('batch_ai_image.require_project_path')(function* (

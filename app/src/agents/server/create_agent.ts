@@ -22,7 +22,7 @@ const MAX_STEPS = 25;
 export const resolveAgentModel = Effect.fn('agents.resolve_model')(function* (
   modelId: AgentModelId
 ) {
-  const ai = yield* AiProvider;
+  const ai = yield* AiProvider.clients;
   return ai.gatewayModel(AGENT_MODELS[modelId].providerModelId);
 });
 
@@ -40,7 +40,7 @@ export const loadInstructionSections = Effect.fn('agents.load_instructions')(fun
 export const createAgent = Effect.fn('agents.create_agent')(function* (modelId: AgentModelId) {
   const model = yield* resolveAgentModel(modelId);
   const searchModel = yield* resolveAgentModel(AGENT_UTILITY_MODEL);
-  const { gateway } = yield* AiProvider;
+  const { gateway } = yield* AiProvider.clients;
   const sections = yield* loadInstructionSections();
   const tools: AgentTools = {
     sql_query: sqlQueryTool,

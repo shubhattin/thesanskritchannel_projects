@@ -11,7 +11,7 @@ const config = {
       process.env.BUILD_MODE === 'vercel'
         ? adapter_vercel({
             runtime: 'nodejs22.x',
-            regions: ['sin1']
+            regions: ['bom1']
           })
         : adapter_auto(),
     alias: {

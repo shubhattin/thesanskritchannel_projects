@@ -12,7 +12,7 @@
   import * as Dialog from '$lib/components/ui/dialog';
   import { useSession } from '~/lib/auth-client';
   import { useTRPC } from '~/api/client';
-  import { APP_SCOPE_ID_PROJECT_PORTAL, APP_SCOPE_ID_LEKHA } from '~/state/data_types';
+  import { APP_SCOPE_ID_PROJECT_PORTAL, APP_SCOPE_ID_LEKHA } from '~/state/app_scopes';
   import { Skeleton } from '~/lib/components/ui/skeleton';
   import HomePageProjectList from '~/components/pages/main_app/HomePageProjectList.svelte';
 

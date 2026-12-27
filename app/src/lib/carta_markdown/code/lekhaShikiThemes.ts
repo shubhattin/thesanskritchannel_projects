@@ -7,7 +7,7 @@
 import type { DualTheme } from 'carta-md';
 
 /** Shared across Carta (`theme`), `@cartamd/plugin-code`, and `renderLekhaMarkdownToHtml`. */
-export const LEKHA_SHIKI_DUAL: DualTheme = {
+export const LEKHA_SHIKI_DUAL = {
   light: 'github-light',
   dark: 'github-dark'
-};
+} as const satisfies DualTheme;

@@ -22,11 +22,11 @@
   import LekhaTagsInput from './LekhaTagsInput.svelte';
   import {
     cartaHtmlSanitizer,
-    lekhaUrlSlugify,
     normalizeLekhaTextFields,
     renderLekhaMarkdownToHtml,
     sanitizeAndFormatLekhaMarkdownForStorage
   } from '~/lib/carta_markdown/markdown';
+  import { lekhaUrlSlugify } from '~/lib/carta_markdown/lekhaUrlSlug';
   import { LEKHA_SHIKI_DUAL } from '~/lib/carta_markdown/code/lekhaShikiThemes';
   import { LEKHA_SHIKI_LANGS } from '~/lib/carta_markdown/code/lekhaShikiLangs';
   import {

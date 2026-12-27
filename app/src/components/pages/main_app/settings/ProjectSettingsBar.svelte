@@ -7,7 +7,7 @@
   import { Button } from '$lib/components/ui/button';
   import Settings from '@lucide/svelte/icons/settings';
   import { cn } from '$lib/utils';
-  import ProjectSettingsDialog from './ProjectSettingsDialog.svelte';
+  import { lazyComponent } from '$lib/lazy_component.svelte';
   import MainSitePageLink from '../MainSitePageLink.svelte';
 
   const session = useSession();
@@ -23,6 +23,11 @@
   });
 
   let settings_open = $state(false);
+  const settings_dialog = lazyComponent(() => import('./ProjectSettingsDialog.svelte'));
+
+  async function open_settings() {
+    if (await settings_dialog.load()) settings_open = true;
+  }
 </script>
 
 <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground sm:text-sm">
@@ -44,12 +49,17 @@
         variant="outline"
         size="sm"
         class="h-9 gap-1.5 px-2.5 text-xs sm:text-sm"
-        onclick={() => (settings_open = true)}
+        onmouseenter={settings_dialog.preload}
+        onfocus={settings_dialog.preload}
+        onclick={open_settings}
       >
         <Settings class="size-4" aria-hidden="true" />
         Settings
       </Button>
-      <ProjectSettingsDialog bind:open={settings_open} {project} />
+      {#if settings_dialog.current}
+        {@const ProjectSettingsDialog = settings_dialog.current}
+        <ProjectSettingsDialog bind:open={settings_open} {project} />
+      {/if}
     {/if}
     <MainSitePageLink />
   </div>

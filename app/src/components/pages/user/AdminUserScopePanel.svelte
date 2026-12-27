@@ -8,9 +8,9 @@
   import {
     APP_SCOPE_IDENTIFIERS,
     APP_SCOPE_ID_LEKHA,
-    APP_SCOPE_ID_PROJECT_PORTAL,
-    type AppScopeEnum
-  } from '~/state/data_types';
+    APP_SCOPE_ID_PROJECT_PORTAL
+  } from '~/state/app_scopes';
+  import type { AppScopeEnum } from '~/state/data_types';
   import { useTRPC } from '~/api/client';
   import { toast } from 'svelte-sonner';
   import ProjectsPortalProfile from './ProjectsPortalProfile.svelte';

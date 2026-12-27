@@ -1,5 +1,5 @@
 import { Effect } from 'effect';
-import type { APP_SCOPE_IDENTIFIERS } from '~/state/data_types';
+import type { APP_SCOPE_IDENTIFIERS } from '~/state/app_scopes';
 import { fetch_get } from '~/tools/fetch';
 import { AppPublicConfig } from '~/effect/config';
 

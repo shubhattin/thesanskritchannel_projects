@@ -11,7 +11,7 @@
   import UserControls from '~/components/pages/main_app/user/UserControls.svelte';
   import MainSitePageLink from '~/components/pages/main_app/MainSitePageLink.svelte';
   import ProjectSwitcherMenu from '~/components/pages/main_app/ProjectSwitcherMenu.svelte';
-  import { APP_SCOPE_ID_PROJECT_PORTAL } from '~/state/data_types';
+  import { APP_SCOPE_ID_PROJECT_PORTAL } from '~/state/app_scopes';
   import { editing_mode, text_data_present } from '~/state/main_app/state.svelte';
   import { map_edit_dirty } from '~/state/map_edit_dirty.svelte';
   import { get_project_from_key, EMPTY_PROJECT_REGISTRY } from '~/state/project_list';

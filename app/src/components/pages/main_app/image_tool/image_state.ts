@@ -15,7 +15,7 @@ import {
   type lang_list_type,
   type script_list_type
 } from '~/state/lang_list';
-import { type shloka_list_type } from '~/state/data_types';
+import type { shloka_list_type } from '~/state/data_types';
 import { copy_plain_object } from '~/tools/kry';
 import {
   DEFAULT_TRANSLATION_BOUNDING_COORDS,

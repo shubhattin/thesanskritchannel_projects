@@ -1,4 +1,4 @@
-import { type recursive_list_type } from './data_types';
+import type { recursive_list_type } from './data_types';
 
 export type project_type = {
   id: number;

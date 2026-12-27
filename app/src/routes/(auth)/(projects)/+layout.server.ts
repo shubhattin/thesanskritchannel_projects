@@ -1,6 +1,6 @@
 import type { LayoutServerLoad } from './$types';
 import { get_user_app_scope_status } from '~/utils/auth/app_scope_utils.server';
-import { APP_SCOPE_ID_PROJECT_PORTAL } from '~/state/data_types';
+import { APP_SCOPE_ID_PROJECT_PORTAL } from '~/state/app_scopes';
 import { runServerEffect } from '~/effect/app_runtime.server';
 
 export const load: LayoutServerLoad = async ({ parent, request }) => {

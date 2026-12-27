@@ -1,11 +1,9 @@
 import ms from 'ms';
-import { z } from 'zod';
 import { signIn } from '$lib/auth-client';
 
 /** Same-origin channel the popup landing page reports back on. */
 export const AUTH_POPUP_CHANNEL = 'tsc-projects:auth-popup';
 export const AUTH_POPUP_DONE_PATH = '/auth/popup-done';
-const auth_popup_message_schema = z.object({ type: z.enum(['signed_in', 'error']) });
 /** Stop listening for a popup that was abandoned. */
 const POPUP_LISTEN_MS = ms('10m');
 const POPUP_WIDTH = 480;
@@ -52,10 +50,10 @@ function listenForPopupResult({ onSignedIn, onError }: PopupSignInHandlers) {
   };
   const timer = window.setTimeout(stop, POPUP_LISTEN_MS);
   channel.onmessage = (event) => {
-    const parsed = auth_popup_message_schema.safeParse(event.data);
-    if (!parsed.success) return;
+    const result: unknown = event.data?.type;
+    if (result !== 'signed_in' && result !== 'error') return;
     stop();
-    if (parsed.data.type === 'signed_in') onSignedIn();
+    if (result === 'signed_in') onSignedIn();
     else onError();
   };
 }

@@ -6,7 +6,7 @@
   import { invalidate_project_list_queries } from '~/state/main_app/data.svelte';
   import { project_state } from '~/state/main_app/state.svelte';
   import type { project_type } from '~/state/project_list';
-  import { lekhaUrlSlugify } from '~/lib/carta_markdown/markdown';
+  import { lekhaUrlSlugify } from '~/lib/carta_markdown/lekhaUrlSlug';
   import { Button } from '$lib/components/ui/button';
   import { Checkbox } from '$lib/components/ui/checkbox';
   import { Input } from '$lib/components/ui/input';

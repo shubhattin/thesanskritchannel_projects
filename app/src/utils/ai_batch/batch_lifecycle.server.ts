@@ -50,7 +50,7 @@ const openaiStatus = (cause: unknown): number | undefined => {
 export const deleteOpenAiFiles = Effect.fn('deleteOpenAiFiles')(function* (
   file_ids: (string | null | undefined)[]
 ) {
-  const { client } = yield* OpenAiBatchClient;
+  const client = yield* OpenAiBatchClient.client;
   const unique_ids = [...new Set(file_ids.filter((id): id is string => !!id))];
   yield* Effect.tryPromise({
     try: async () => {
@@ -94,7 +94,7 @@ export const scheduleOpenAiBatchCleanup = Effect.fn('scheduleOpenAiBatchCleanup'
   batch_id: string
 ) {
   const database = yield* Database;
-  const openai = yield* OpenAiBatchClient;
+  const client = yield* OpenAiBatchClient.client;
 
   yield* enqueueBackground(() =>
     Effect.runPromise(
@@ -123,7 +123,7 @@ export const scheduleOpenAiBatchCleanup = Effect.fn('scheduleOpenAiBatchCleanup'
             await Promise.all(
               unique_ids.map(async (file_id) => {
                 try {
-                  await openai.client.files.delete(file_id);
+                  await client.files.delete(file_id);
                 } catch (err) {
                   if (openaiStatus(err) === 404) return;
                   throw err;
@@ -253,7 +253,7 @@ export const enqueueAiBatch = Effect.fn('enqueueAiBatch')(function* (args: {
     );
   }
 
-  const { client } = yield* OpenAiBatchClient;
+  const client = yield* OpenAiBatchClient.client;
   const qstash = yield* QStashPublisher;
   const database = yield* Database;
 

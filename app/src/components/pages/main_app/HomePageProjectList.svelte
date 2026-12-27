@@ -11,17 +11,22 @@
   import Plus from '@lucide/svelte/icons/plus';
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import ListX from '@lucide/svelte/icons/list-x';
-  import ProjectAddNewDialog from './settings/ProjectAddNewDialog.svelte';
   import { useSession } from '~/lib/auth-client';
   import { filter_projects_by_search } from '~/utils/search/project_list_search';
   import { create_project_name_dev_normal_cache } from '~/utils/search/project_name_dev_normal_cache';
   import { withPaginationListScroll } from '$lib/pagination-scroll';
+  import { lazyComponent } from '$lib/lazy_component.svelte';
 
   const session = useSession();
 
   const PAGE_SIZE = 16;
   const is_admin = $derived($session.data?.user.role === 'admin');
   let add_project_open = $state(false);
+  const add_project_dialog = lazyComponent(() => import('./settings/ProjectAddNewDialog.svelte'));
+
+  async function open_add_project() {
+    if (await add_project_dialog.load()) add_project_open = true;
+  }
 
   let page = $state(1);
   let search_text = $state('');
@@ -101,7 +106,9 @@
           variant="outline"
           size="sm"
           class="h-9 gap-1.5 px-2.5 text-xs"
-          onclick={() => (add_project_open = true)}
+          onmouseenter={add_project_dialog.preload}
+          onfocus={add_project_dialog.preload}
+          onclick={open_add_project}
         >
           <Plus class="size-4" aria-hidden="true" />
           Add new project
@@ -130,7 +137,8 @@
     </div>
   </div>
 
-  {#if is_admin}
+  {#if is_admin && add_project_dialog.current}
+    {@const ProjectAddNewDialog = add_project_dialog.current}
     <ProjectAddNewDialog bind:open={add_project_open} />
   {/if}
 

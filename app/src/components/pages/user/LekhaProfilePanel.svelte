@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { APP_SCOPE_IDENTIFIERS, type AppScopeEnum } from '~/state/data_types';
+  import { APP_SCOPE_IDENTIFIERS } from '~/state/app_scopes';
+  import type { AppScopeEnum } from '~/state/data_types';
 
   let { scope_id }: { scope_id: AppScopeEnum } = $props();
 

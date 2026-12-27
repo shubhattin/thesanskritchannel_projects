@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { Effect, Exit } from 'effect';
+import { AiProvider, OpenAiBatchClient } from '../ai';
 import {
   resolveDbUrl,
   type AppConfigInput,
   type AppPublicConfigInput,
   type SharedConfigInput
 } from '../config';
+import { verifyQstashSignature } from '../qstash';
 import { createRunners } from '../run';
-import { makeAppRuntime, makeSiteRuntime } from '../runtime';
+import { makeAppRuntime } from '../runtime';
+import { makeSiteRuntime } from '../shared_runtime';
+import { ObjectStorage } from '../storage';
+import { PROJECT_S3_ALIAS } from '~/constants';
 
 const sampleShared = (): SharedConfigInput => ({
   dbUrl: 'postgresql://local/db',
@@ -86,6 +91,48 @@ describe('makeAppRuntime / makeSiteRuntime', () => {
     const runtime = makeSiteRuntime({ ...sampleShared(), dbUrl: '' });
     const exit = await runtime.runPromiseExit(Effect.void);
     expect(Exit.isFailure(exit)).toBe(true);
+    await runtime.dispose();
+  });
+});
+
+describe('SDK clients loaded on first use', () => {
+  it('builds each client once and shares it', async () => {
+    const runtime = makeAppRuntime(sampleApp(), samplePublic());
+    const [ai, ai_again, batch, batch_again] = await runtime.runPromise(
+      Effect.all([
+        AiProvider.clients,
+        AiProvider.clients,
+        OpenAiBatchClient.client,
+        OpenAiBatchClient.client
+      ])
+    );
+    expect(ai).toBe(ai_again);
+    expect(ai.gateway).toBeTypeOf('function');
+    expect(ai.openaiSdk.apiKey).toBe('sk-test');
+    expect(batch).toBe(batch_again);
+    expect(batch.apiKey).toBe('sk-test');
+    await runtime.dispose();
+  });
+
+  it('signs S3 URLs with the configured bucket, region and key', async () => {
+    const runtime = makeAppRuntime(sampleApp(), samplePublic());
+    const url = await runtime.runPromise(
+      Effect.flatMap(ObjectStorage, (storage) =>
+        storage.signAgentImageUrl(
+          `${PROJECT_S3_ALIAS}/agent_chat_images/abcdefghij0123456789a.webp`
+        )
+      )
+    );
+    expect(url).toContain('bucket.s3.us-west-2.amazonaws.com');
+    expect(url).toContain('AKIAEXAMPLE');
+    expect(url).toContain('X-Amz-Expires=600');
+    await runtime.dispose();
+  });
+
+  it('rejects a bad QStash signature as unauthorized', async () => {
+    const runtime = makeAppRuntime(sampleApp(), samplePublic());
+    const error = await runtime.runPromise(Effect.flip(verifyQstashSignature('bad', '{}')));
+    expect(error._tag).toBe('UnauthorizedError');
     await runtime.dispose();
   });
 });

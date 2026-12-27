@@ -5,7 +5,7 @@
   import { Debounced } from 'runed';
   import { useTRPC } from '~/api/client';
   import { invalidate_project_list_queries } from '~/state/main_app/data.svelte';
-  import { lekhaUrlSlugify } from '~/lib/carta_markdown/markdown';
+  import { lekhaUrlSlugify } from '~/lib/carta_markdown/lekhaUrlSlug';
   import * as Dialog from '$lib/components/ui/dialog';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';

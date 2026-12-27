@@ -23,7 +23,7 @@ export const resolveTextModel = (
   model: ai_text_models_type
 ): Effect.Effect<LanguageModel, never, AiProvider> =>
   Effect.gen(function* () {
-    const ai = yield* AiProvider;
+    const ai = yield* AiProvider.clients;
     return ai.gatewayModel(TEXT_MODEL_IDS[model]);
   });
 

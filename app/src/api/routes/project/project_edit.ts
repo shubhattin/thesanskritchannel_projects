@@ -19,7 +19,7 @@ import {
   invalidate_and_refresh_cached,
   NO_CACHE_PARAMS
 } from '~/utils/cache.server/cached_loader.server';
-import { lekhaUrlSlugify } from '~/lib/carta_markdown/markdown';
+import { lekhaUrlSlugify } from '~/lib/carta_markdown/lekhaUrlSlug';
 import { is_reserved_project_route_slug } from '~/utils/reserved_project_route_slugs';
 import {
   clear_server_project_map_cache,

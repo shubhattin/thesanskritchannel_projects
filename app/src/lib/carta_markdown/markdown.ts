@@ -8,10 +8,10 @@
  *
  * Uses `dompurify` + `linkedom` on the server (not `isomorphic-dompurify` / jsdom) so Vercel's NFT
  * bundler does not follow jsdom's optional `canvas` peer, which is often missing and breaks `realpath`.
+ * `linkedom`, Shiki and its grammars load on first use; `linkedom` never reaches the browser bundle.
  */
 import createDOMPurify from 'dompurify';
 import type { Config, WindowLike } from 'dompurify';
-import { parseHTML } from 'linkedom/worker';
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
@@ -33,8 +33,9 @@ import {
   transliterateLipiSpansInMarkdown,
   transliterateWholeMarkdown
 } from './lipi/lipiMarkdown';
-import { getLekhaShikiHighlighter } from './code/lekhaShikiHighlighter';
+import { getLekhaShikiHighlighter, LEKHA_SHIKI_FALLBACK_LANG } from './code/lekhaShikiHighlighter';
 import { LEKHA_SHIKI_DUAL } from './code/lekhaShikiThemes';
+import { lekhaUrlSlugify } from './lekhaUrlSlug';
 
 export { expandCartaStyleVideoEmbedsInMarkdown };
 export { LEKHA_SHIKI_DUAL, LEKHA_SHIKI_LANGS } from './code';
@@ -95,14 +96,18 @@ const PREVIEW_HTML_PURIFY: Config = {
   ]
 };
 
-let server_purify: ReturnType<typeof createDOMPurify> | undefined;
+type DomPurify = ReturnType<typeof createDOMPurify>;
 
-function get_dom_purify(): ReturnType<typeof createDOMPurify> {
-  const browser_window = globalThis.window;
-  if (browser_window != null && 'document' in browser_window) {
-    return createDOMPurify(browser_window);
-  }
+let browser_purify: DomPurify | undefined;
+let server_purify: DomPurify | undefined;
+
+const get_browser_purify = (): DomPurify => (browser_purify ??= createDOMPurify(window));
+
+async function get_dom_purify(): Promise<DomPurify> {
+  // Build-time constant: the browser bundle drops this branch, and `linkedom` with it.
+  if (!import.meta.env.SSR) return get_browser_purify();
   if (!server_purify) {
+    const { parseHTML } = await import('linkedom/worker');
     const linkedom_window: unknown = parseHTML('<!DOCTYPE html><html><body></body></html>');
     // SAFETY: linkedom's parseHTML always returns a DOM-like window that satisfies dompurify's
     // WindowLike contract; it only lacks a nominal WindowLike type annotation.
@@ -111,13 +116,46 @@ function get_dom_purify(): ReturnType<typeof createDOMPurify> {
   return server_purify;
 }
 
-export function sanitizeRenderedHtmlForPreview(html: string) {
-  return get_dom_purify().sanitize(html, PREVIEW_HTML_PURIFY);
+export async function sanitizeRenderedHtmlForPreview(html: string) {
+  return (await get_dom_purify()).sanitize(html, PREVIEW_HTML_PURIFY);
 }
 
-/** Carta / editor HTML sanitizer hook (same policy as preview). */
+/** Carta / editor HTML sanitizer hook (same policy as preview). Browser only: Carta needs it sync. */
 export function cartaHtmlSanitizer(dirty: string) {
-  return get_dom_purify().sanitize(dirty, PREVIEW_HTML_PURIFY);
+  return get_browser_purify().sanitize(dirty, PREVIEW_HTML_PURIFY);
+}
+
+type HastRoot = Parameters<ReturnType<typeof rehypeShikiFromHighlighter>>[0];
+type HastElement = Extract<HastRoot['children'][number], { type: 'element' }>;
+
+/** Languages of the fenced code blocks (`<pre><code class="language-…">`) under `node`. */
+function collectFenceLangs(node: HastRoot | HastElement, langs = new Set<string>()): Set<string> {
+  for (const child of node.children) {
+    if (child.type !== 'element') continue;
+    if (child.tagName === 'code' && Array.isArray(child.properties.className)) {
+      for (const name of child.properties.className) {
+        const lang = String(name);
+        if (lang.startsWith('language-')) langs.add(lang.slice('language-'.length));
+      }
+    }
+    collectFenceLangs(child, langs);
+  }
+  return langs;
+}
+
+/** Shiki on fenced code. A document without fences never loads the highlighter. */
+function rehypeLekhaShiki() {
+  return async (tree: HastRoot) => {
+    const fence_langs = collectFenceLangs(tree);
+    if (fence_langs.size === 0) return;
+    const highlighter = await getLekhaShikiHighlighter(fence_langs);
+    return unified()
+      .use(rehypeShikiFromHighlighter, highlighter, {
+        themes: LEKHA_SHIKI_DUAL,
+        fallbackLanguage: LEKHA_SHIKI_FALLBACK_LANG
+      })
+      .run(tree);
+  };
 }
 
 /**
@@ -169,18 +207,11 @@ export async function renderLekhaMarkdownToHtml(
   const with_shloka = expandShlokaSpansInMarkdown(after_lipi);
   // video plugin
   const with_videos = expandCartaStyleVideoEmbedsInMarkdown(with_shloka);
-  const highlighter = await getLekhaShikiHighlighter();
   const file = await unified()
     .use(remarkParse)
     .use(remarkGfm)
     .use(remarkRehype, { allowDangerousHtml: true })
-    .use(rehypeShikiFromHighlighter, highlighter, {
-      themes: {
-        light: LEKHA_SHIKI_DUAL.light,
-        dark: LEKHA_SHIKI_DUAL.dark
-      },
-      fallbackLanguage: 'markdown'
-    })
+    .use(rehypeLekhaShiki)
     .use(rehypeStringify, { allowDangerousHtml: true })
     .process(with_videos);
   const raw_html = file.toString();
@@ -255,16 +286,6 @@ export function normalizeTagsForStorage(tags: string[]): string[] {
     out.push(s);
   }
   return out;
-}
-
-/** Matches API storage normalization for lekha `url_slug` (alphanumeric + hyphens). */
-export function lekhaUrlSlugify(raw: string) {
-  return raw
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+/, '')
-    .replace(/-+$/, '');
 }
 
 export function normalizeLekhaTextFields(input: {

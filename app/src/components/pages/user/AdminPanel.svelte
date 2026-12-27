@@ -6,11 +6,8 @@
   import AdminUserScopePanel from './AdminUserScopePanel.svelte';
   import { selected_user_id, selected_user_type } from '~/components/pages/user/user_state.svelte';
   import RevokeSessions from './RevokeSessions.svelte';
-  import {
-    APP_SCOPE_IDENTIFIERS,
-    APP_SCOPE_ID_PROJECT_PORTAL,
-    type AppScopeEnum
-  } from '~/state/data_types';
+  import { APP_SCOPE_IDENTIFIERS, APP_SCOPE_ID_PROJECT_PORTAL } from '~/state/app_scopes';
+  import type { AppScopeEnum } from '~/state/data_types';
   import { fetch_get } from '~/tools/fetch';
   import { useSession } from '~/lib/auth-client';
   import { PUBLIC_BETTER_AUTH_URL } from '$env/static/public';

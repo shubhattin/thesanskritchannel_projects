@@ -13,11 +13,8 @@
   import { LuRefreshCw } from 'svelte-icons-pack/lu';
   import { cn } from '$lib/utils';
   import UpdateName from './UpdateName.svelte';
-  import {
-    APP_SCOPE_IDENTIFIERS,
-    APP_SCOPE_ID_PROJECT_PORTAL,
-    type AppScopeEnum
-  } from '~/state/data_types';
+  import { APP_SCOPE_IDENTIFIERS, APP_SCOPE_ID_PROJECT_PORTAL } from '~/state/app_scopes';
+  import type { AppScopeEnum } from '~/state/data_types';
   import { useTRPC } from '~/api/client';
 
   const query_client = useQueryClient();

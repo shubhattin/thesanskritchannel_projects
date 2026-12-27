@@ -55,7 +55,7 @@ const get_messages = (shloka: string, lang: string) => {
 
 const resolveGrammarModel = (model: keyof typeof MODEL_IDS) =>
   Effect.gen(function* () {
-    const ai = yield* AiProvider;
+    const ai = yield* AiProvider.clients;
     return ai.gatewayModel(MODEL_IDS[model]);
   });
 

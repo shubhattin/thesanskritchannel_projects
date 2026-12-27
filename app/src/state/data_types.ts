@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { APP_SCOPE_ID_LEKHA, APP_SCOPE_ID_PROJECT_PORTAL } from './app_scopes';
 
 export const recursive_list_schema = z.object({
   name_dev: z.string().describe('Name in Devanagari'),
@@ -33,16 +34,6 @@ export const shloka_schema = z.object({
 });
 export const shloka_list_schema = shloka_schema.array();
 export type shloka_list_type = z.infer<typeof shloka_list_schema>;
-
-/** Identifier for projects portal (Texts Management) */
-export const APP_SCOPE_ID_PROJECT_PORTAL = 'projects_portal' as const;
-/** Identifier for Lekha Publishing and Management */
-export const APP_SCOPE_ID_LEKHA = 'lekha' as const;
-
-export const APP_SCOPE_IDENTIFIERS = {
-  [APP_SCOPE_ID_PROJECT_PORTAL]: 'Projects Portal',
-  [APP_SCOPE_ID_LEKHA]: 'Lekha'
-};
 
 export const APP_SCOPES_ENUM = z.enum([APP_SCOPE_ID_PROJECT_PORTAL, APP_SCOPE_ID_LEKHA]);
 export type AppScopeEnum = z.infer<typeof APP_SCOPES_ENUM>;

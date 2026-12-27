@@ -10,12 +10,6 @@
   import { site_prefs } from '$lib/main_text/site-prefs.svelte';
   import * as Select from '$lib/components/ui/select';
   import LanguagesIcon from '@lucide/svelte/icons/languages';
-  import { z } from 'zod/mini';
-
-  const schema = z.object({
-    translation: z.nullable(z.record(z.number(), z.string()))
-  });
-  const SchemaCompiled = z.compile(schema);
 
   type Props = {
     available_lang_ids: number[];
@@ -75,13 +69,15 @@
         lang_id: String(nextLang),
         path_params: path_params.join(',')
       });
-      const res = await fetch(`/api/get_trans?${params}`);
+      const [res, { parse_translation_response }] = await Promise.all([
+        fetch(`/api/get_trans?${params}`),
+        import('$lib/main_text/translation-response')
+      ]);
       if (!res.ok) {
         on_translation_change?.(null);
         return;
       }
-      const body = SchemaCompiled.parse(await res.json());
-      on_translation_change?.(body.translation);
+      on_translation_change?.(parse_translation_response(await res.json()));
     } catch {
       on_translation_change?.(null);
     } finally {

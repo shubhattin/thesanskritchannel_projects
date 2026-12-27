@@ -31,7 +31,7 @@ export const gen_image_func = (payload: z.infer<typeof image_gen_route_schema.in
       resolveSelectedTextProjectPath(db, project_id, selected_text_levels, levels)
     );
 
-    const ai = yield* AiProvider;
+    const ai = yield* AiProvider.clients;
     const time_start = Date.now();
     const created = Date.now();
 

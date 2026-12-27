@@ -1,18 +1,5 @@
 import { Context, Effect, Layer, Redacted } from 'effect';
-import {
-  DeleteObjectCommand,
-  DeleteObjectsCommand,
-  GetObjectCommand,
-  GetObjectTaggingCommand,
-  PutObjectCommand,
-  PutObjectTaggingCommand,
-  S3Client,
-  S3ServiceException,
-  StorageClass,
-  type PutObjectCommandInput
-} from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import mime from 'mime-types';
+import type { PutObjectCommandInput } from '@aws-sdk/client-s3';
 import { isValidImageAssetS3Key, type ImageAssetS3Key } from '~/utils/s3/image_asset_key';
 import { isAgentImageKey, type AgentImageMediaType } from '~/utils/s3/agent_image_key';
 import { AppConfig } from './config';
@@ -40,8 +27,8 @@ const assertAgentImageKey = (key: string) => {
   if (!isAgentImageKey(key)) throw new Error(`Invalid agent image key: ${key}`);
 };
 
-const isMissingObject = (cause: unknown) =>
-  cause instanceof S3ServiceException &&
+const isMissingObject = (sdk: typeof import('@aws-sdk/client-s3'), cause: unknown) =>
+  cause instanceof sdk.S3ServiceException &&
   (cause.name === 'NoSuchKey' ||
     cause.name === 'NotFound' ||
     cause.$metadata.httpStatusCode === 404);
@@ -93,37 +80,56 @@ export class ObjectStorage extends Context.Service<
   static readonly Live = Layer.effect(ObjectStorage)(
     Effect.gen(function* () {
       const config = yield* AppConfig;
-      const s3 = new S3Client({
-        region: config.awsRegion,
-        credentials: {
-          accessKeyId: config.awsAccessKeyId,
-          secretAccessKey: Redacted.value(config.awsSecretAccessKey)
-        }
-      });
+      // The AWS SDK is imported on first use, not with the runtime every page load builds.
+      const connect = async () => {
+        const sdk = await import('@aws-sdk/client-s3');
+        const s3 = new sdk.S3Client({
+          region: config.awsRegion,
+          credentials: {
+            accessKeyId: config.awsAccessKeyId,
+            secretAccessKey: Redacted.value(config.awsSecretAccessKey)
+          }
+        });
+        return { sdk, s3 };
+      };
+      let connection: ReturnType<typeof connect> | undefined;
+      const loadS3 = () => (connection ??= connect());
+      const signGetUrl = async (key: string) => {
+        const [{ sdk, s3 }, { getSignedUrl }] = await Promise.all([
+          loadS3(),
+          import('@aws-sdk/s3-request-presigner')
+        ]);
+        return getSignedUrl(s3, new sdk.GetObjectCommand({ Bucket: bucket, Key: key }), {
+          expiresIn: PRESIGNED_DOWNLOAD_EXPIRES_IN_SECONDS
+        });
+      };
       const bucket = config.awsS3BucketName;
 
       return {
         uploadAssetFile: (key, fileBuffer) =>
           tryStorage('uploadAssetFile', key, async () => {
+            const { sdk, s3 } = await loadS3();
             if (!isValidImageAssetS3Key(key)) {
               throw new Error(`Invalid asset key: ${key}`);
             }
+            const { default: mime } = await import('mime-types');
             const uploadParams: PutObjectCommandInput = {
               Bucket: bucket,
               Key: key,
               Body: fileBuffer,
               ContentType: mime.lookup(key) || 'application/octet-stream',
-              StorageClass: StorageClass.STANDARD
+              StorageClass: sdk.StorageClass.STANDARD
             };
-            return s3.send(new PutObjectCommand(uploadParams));
+            return s3.send(new sdk.PutObjectCommand(uploadParams));
           }),
         deleteAssetFile: (key) =>
           tryStorage('deleteAssetFile', key, async () => {
+            const { sdk, s3 } = await loadS3();
             if (!isValidImageAssetS3Key(key)) {
               throw new Error(`Invalid asset key: ${key}`);
             }
             return s3.send(
-              new DeleteObjectCommand({
+              new sdk.DeleteObjectCommand({
                 Bucket: bucket,
                 Key: key
               })
@@ -131,11 +137,12 @@ export class ObjectStorage extends Context.Service<
           }),
         getAssetFile: (key) =>
           tryStorage('getAssetFile', key, async () => {
+            const { sdk, s3 } = await loadS3();
             if (!isValidImageAssetS3Key(key)) {
               throw new Error(`Invalid asset key: ${key}`);
             }
             const result = await s3.send(
-              new GetObjectCommand({
+              new sdk.GetObjectCommand({
                 Bucket: bucket,
                 Key: key
               })
@@ -153,35 +160,33 @@ export class ObjectStorage extends Context.Service<
               if (!isValidImageAssetS3Key(key)) {
                 throw new Error(`Invalid asset key: ${key}`);
               }
-              urls[key] = await getSignedUrl(
-                s3,
-                new GetObjectCommand({ Bucket: bucket, Key: key }),
-                { expiresIn: PRESIGNED_DOWNLOAD_EXPIRES_IN_SECONDS }
-              );
+              urls[key] = await signGetUrl(key);
             }
             return urls;
           }),
         putAgentImage: ({ key, bytes, mediaType, owner }) =>
           tryStorage('putAgentImage', key, async () => {
+            const { sdk, s3 } = await loadS3();
             assertAgentImageKey(key);
             await s3.send(
-              new PutObjectCommand({
+              new sdk.PutObjectCommand({
                 Bucket: bucket,
                 Key: key,
                 Body: bytes,
                 ContentType: mediaType,
                 CacheControl: 'private, max-age=86400',
                 Tagging: agentImageTagging('pending', owner),
-                StorageClass: StorageClass.STANDARD
+                StorageClass: sdk.StorageClass.STANDARD
               })
             );
           }),
         getAgentImageTags: (key) =>
           tryStorage('getAgentImageTags', key, async () => {
+            const { sdk, s3 } = await loadS3();
             assertAgentImageKey(key);
             try {
               const result = await s3.send(
-                new GetObjectTaggingCommand({ Bucket: bucket, Key: key })
+                new sdk.GetObjectTaggingCommand({ Bucket: bucket, Key: key })
               );
               const tags: AgentImageTags = {};
               for (const tag of result.TagSet ?? []) {
@@ -190,25 +195,27 @@ export class ObjectStorage extends Context.Service<
               }
               return tags;
             } catch (cause) {
-              if (isMissingObject(cause)) return null;
+              if (isMissingObject(sdk, cause)) return null;
               throw cause;
             }
           }),
         getAgentImageBytes: (key) =>
           tryStorage('getAgentImageBytes', key, async () => {
+            const { sdk, s3 } = await loadS3();
             assertAgentImageKey(key);
-            const result = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+            const result = await s3.send(new sdk.GetObjectCommand({ Bucket: bucket, Key: key }));
             const bytes = await result.Body?.transformToByteArray();
             if (!bytes) throw new Error(`Empty S3 object body for key: ${key}`);
             return bytes;
           }),
         tagAgentImagesSent: (keys, owner) =>
           tryStorage('tagAgentImagesSent', keys[0], async () => {
+            const { sdk, s3 } = await loadS3();
             keys.forEach(assertAgentImageKey);
             await Promise.all(
               keys.map((key) =>
                 s3.send(
-                  new PutObjectTaggingCommand({
+                  new sdk.PutObjectTaggingCommand({
                     Bucket: bucket,
                     Key: key,
                     Tagging: {
@@ -224,11 +231,12 @@ export class ObjectStorage extends Context.Service<
           }),
         deleteAgentImages: (keys) =>
           tryStorage('deleteAgentImages', keys[0], async () => {
+            const { sdk, s3 } = await loadS3();
             keys.forEach(assertAgentImageKey);
             for (let start = 0; start < keys.length; start += DELETE_OBJECTS_BATCH) {
               const batch = keys.slice(start, start + DELETE_OBJECTS_BATCH);
               const result = await s3.send(
-                new DeleteObjectsCommand({
+                new sdk.DeleteObjectsCommand({
                   Bucket: bucket,
                   Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true }
                 })
@@ -239,26 +247,26 @@ export class ObjectStorage extends Context.Service<
           }),
         deletePendingAgentImage: (key, owner) =>
           tryStorage('deletePendingAgentImage', key, async () => {
+            const { sdk, s3 } = await loadS3();
             assertAgentImageKey(key);
             let tagSet;
             try {
-              tagSet = (await s3.send(new GetObjectTaggingCommand({ Bucket: bucket, Key: key })))
-                .TagSet;
+              tagSet = (
+                await s3.send(new sdk.GetObjectTaggingCommand({ Bucket: bucket, Key: key }))
+              ).TagSet;
             } catch (cause) {
-              if (isMissingObject(cause)) return false;
+              if (isMissingObject(sdk, cause)) return false;
               throw cause;
             }
             const tag = (name: string) => tagSet?.find((item) => item.Key === name)?.Value;
             if (tag('state') !== 'pending' || tag('owner') !== owner) return false;
-            await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+            await s3.send(new sdk.DeleteObjectCommand({ Bucket: bucket, Key: key }));
             return true;
           }),
         signAgentImageUrl: (key) =>
           tryStorage('signAgentImageUrl', key, async () => {
             assertAgentImageKey(key);
-            return getSignedUrl(s3, new GetObjectCommand({ Bucket: bucket, Key: key }), {
-              expiresIn: PRESIGNED_DOWNLOAD_EXPIRES_IN_SECONDS
-            });
+            return signGetUrl(key);
           })
       };
     })

@@ -11,8 +11,8 @@ import {
   NO_CACHE_PARAMS,
   refreshSiteLekhaSlugMap
 } from '~/utils/cache.server/cached_loader.server';
+import { lekhaUrlSlugify } from '~/lib/carta_markdown/lekhaUrlSlug';
 import {
-  lekhaUrlSlugify,
   normalizeLekhaTextFields,
   sanitizeAndFormatLekhaMarkdownForStorage
 } from '~/lib/carta_markdown/markdown';

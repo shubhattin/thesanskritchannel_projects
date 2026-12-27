@@ -2,6 +2,8 @@
 
 export const THEME_STORAGE_KEY = 'tsc-site-theme';
 
+export type ThemeMode = 'light' | 'dark' | 'system';
+
 let darkMql: MediaQueryList | null = null;
 
 export function getDarkMql(): MediaQueryList {

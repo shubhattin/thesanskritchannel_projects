@@ -1,21 +1,45 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import * as Popover from '~/lib/components/ui/popover';
   import Sun from '@lucide/svelte/icons/sun';
   import Moon from '@lucide/svelte/icons/moon';
-  import Monitor from '@lucide/svelte/icons/monitor';
   import SunMoon from '@lucide/svelte/icons/sun-moon';
   import {
     applyTheme,
     getDarkMql,
     syncSystemThemeListener,
-    THEME_STORAGE_KEY
+    THEME_STORAGE_KEY,
+    type ThemeMode
   } from '$lib/theme-runtime';
 
-  type ThemeMode = 'light' | 'dark' | 'system';
+  const menu_id = $props.id();
 
   let current: ThemeMode = $state('system');
   let open = $state(false);
+  let trigger = $state<HTMLButtonElement | null>(null);
+
+  /**
+   * The menu brings the popover and positioning code, which no other part of the header needs:
+   * it is fetched when the button is hovered, focused or pressed.
+   */
+  let ThemeMenu = $state.raw<typeof import('./ThemeMenu.svelte').default>();
+
+  async function loadMenu() {
+    ThemeMenu ??= (await import('./ThemeMenu.svelte')).default;
+  }
+
+  function preloadMenu() {
+    // A failed preload is retried by the click.
+    loadMenu().catch(() => {});
+  }
+
+  async function toggleMenu() {
+    if (open) {
+      open = false;
+      return;
+    }
+    await loadMenu();
+    open = true;
+  }
 
   function init() {
     try {
@@ -50,41 +74,29 @@
 
     open = false;
   }
-
-  const modes: { mode: ThemeMode; label: string; icon: typeof Sun }[] = [
-    { mode: 'system', label: 'System', icon: Monitor },
-    { mode: 'light', label: 'Light', icon: Sun },
-    { mode: 'dark', label: 'Dark', icon: Moon }
-  ];
-
-  const currentIcon = $derived.by(() => {
-    if (current === 'light') return Sun;
-    if (current === 'dark') return Moon;
-    return SunMoon;
-  });
 </script>
 
-<Popover.Root bind:open>
-  <Popover.Trigger
-    class="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-    aria-label="Change Theme"
-  >
-    {@const Icon = currentIcon}
-    <Icon class="size-4" aria-hidden="true" />
-  </Popover.Trigger>
-  <Popover.Content side="bottom" align="end" class="w-36 p-1">
-    {#each modes as { mode, label, icon: Icon }}
-      <button
-        type="button"
-        class="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-sm transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none
-          {current === mode
-          ? 'bg-accent font-medium text-accent-foreground'
-          : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'}"
-        onclick={() => setMode(mode)}
-      >
-        <Icon class="size-3.5" aria-hidden="true" />
-        {label}
-      </button>
-    {/each}
-  </Popover.Content>
-</Popover.Root>
+<button
+  bind:this={trigger}
+  type="button"
+  class="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+  aria-label="Change Theme"
+  aria-haspopup="dialog"
+  aria-expanded={open}
+  aria-controls={open ? menu_id : undefined}
+  onpointerenter={preloadMenu}
+  onfocus={preloadMenu}
+  onclick={toggleMenu}
+>
+  {#if current === 'light'}
+    <Sun class="size-4" aria-hidden="true" />
+  {:else if current === 'dark'}
+    <Moon class="size-4" aria-hidden="true" />
+  {:else}
+    <SunMoon class="size-4" aria-hidden="true" />
+  {/if}
+</button>
+
+{#if ThemeMenu}
+  <ThemeMenu bind:open id={menu_id} anchor={trigger} {current} onselect={setMode} />
+{/if}

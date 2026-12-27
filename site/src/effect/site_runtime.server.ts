@@ -12,7 +12,7 @@ import { resolveDbUrl, SharedConfig, type SharedConfigInput } from '@app/effect/
 import { envBagFromUnknown, pickEnv } from '@app/effect/env';
 import { trackEffectFailure } from '@app/effect/posthog.server';
 import { createRunners, type EffectRunners } from '@app/effect/run';
-import { siteRuntime, type SiteRuntime } from '@app/effect/runtime';
+import { siteRuntime, type SiteRuntime } from '@app/effect/shared_runtime';
 
 type SiteRuntimeServices =
   SiteRuntime extends ManagedRuntime.ManagedRuntime<infer R, infer _E> ? R : never;

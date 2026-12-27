@@ -4,7 +4,7 @@ import type { Config } from '@sveltejs/adapter-vercel';
 import { runServerEffect } from '~/effect/app_runtime.server';
 
 export const config: Config = {
-  regions: ['sin1']
+  regions: ['bom1']
 };
 
 export const load: LayoutServerLoad = async ({ request }) => {

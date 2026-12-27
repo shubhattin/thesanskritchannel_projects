@@ -1,5 +1,4 @@
 import { Context, Effect, Layer, Redacted, Schema } from 'effect';
-import { Client, Receiver } from '@upstash/qstash';
 import { AppConfig } from './config';
 import { QueueError, UnauthorizedError, ValidationError } from './errors';
 
@@ -43,10 +42,6 @@ export class QStashPublisher extends Context.Service<
   static readonly Live = Layer.effect(QStashPublisher)(
     Effect.gen(function* () {
       const config = yield* AppConfig;
-      const client = new Client({
-        token: Redacted.value(config.qstashToken),
-        baseUrl: config.qstashBaseUrl
-      });
       const callbackBase = `${config.siteUrl}/api/qstash`;
       const enabled = config.isQstashEnabled;
 
@@ -60,6 +55,11 @@ export class QStashPublisher extends Context.Service<
             });
           }
           return tryQueue('save_ai_batch_results', async () => {
+            const { Client } = await import('@upstash/qstash');
+            const client = new Client({
+              token: Redacted.value(config.qstashToken),
+              baseUrl: config.qstashBaseUrl
+            });
             await client.publishJSON({
               url: `${callbackBase}/save_ai_batch_results`,
               delay: delay_s,
@@ -93,6 +93,7 @@ export const verifyQstashSignature = (
 ): Effect.Effect<void, UnauthorizedError, AppConfig> =>
   Effect.gen(function* () {
     const config = yield* AppConfig;
+    const { Receiver } = yield* Effect.promise(() => import('@upstash/qstash'));
     const receiver = new Receiver({
       currentSigningKey: Redacted.value(config.qstashCurrentSigningKey),
       nextSigningKey: Redacted.value(config.qstashNextSigningKey)

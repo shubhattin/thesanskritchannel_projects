@@ -10,7 +10,7 @@
   import * as Dialog from '$lib/components/ui/dialog';
   import * as Popover from '$lib/components/ui/popover';
   import Info from '@lucide/svelte/icons/info';
-  import { lekhaUrlSlugify } from '~/lib/carta_markdown/markdown';
+  import { lekhaUrlSlugify } from '~/lib/carta_markdown/lekhaUrlSlug';
   import Plus from '@lucide/svelte/icons/plus';
   import {
     clearTypingContextOnKeyDown,

@@ -65,7 +65,6 @@
   import { Switch } from '$lib/components/ui/switch';
   import { BsKeyboard } from 'svelte-icons-pack/bs';
   import { loadLocalConfig } from './load_local_config';
-  import AiImageGenerator from './ai_image_tool/AIImageGenerator.svelte';
   import { preloadScriptData } from 'lipilekhika';
   import { Button } from '$lib/components/ui/button';
   import { Checkbox } from '$lib/components/ui/checkbox';
@@ -77,12 +76,13 @@
   import QuickConvertTypeDialog, {
     type QuickConvertTypeTarget
   } from './QuickConvertTypeDialog.svelte';
-  import LoadFromTextTool from './LoadFromTextTool.svelte';
   import {
     create_map_metadata_save_mutation,
     get_map_metadata_type_convert_target
   } from './map_metadata_save';
   import Label from '~/lib/components/ui/label/label.svelte';
+  import { Skeleton } from '$lib/components/ui/skeleton';
+  import { lazyComponent } from '$lib/lazy_component.svelte';
   import AITranslate from './display/ai_translate/AITranslate.svelte';
   import TranslationBatchStatusBanner from './display/ai_translate/TranslationBatchStatusBanner.svelte';
   import EditOptionsPopover from './display/EditOptionsPopover.svelte';
@@ -147,6 +147,11 @@
   let type_convert_dialog_open = $state(false);
   let type_convert_target = $state<QuickConvertTypeTarget | null>(null);
   let load_from_text_open = $state(false);
+  const load_from_text_tool = lazyComponent(() => import('./LoadFromTextTool.svelte'));
+
+  async function open_load_from_text() {
+    if (await load_from_text_tool.load()) load_from_text_open = true;
+  }
 
   function open_list_name_edit(map: recursive_list_type, path: number[], initial_value: string) {
     list_name_target = { path, initial_value, map };
@@ -588,7 +593,9 @@
         {#if is_admin}
           <div class="ml-2 flex items-center gap-2 border-l pl-3">
             <Button
-              onclick={() => (load_from_text_open = true)}
+              onmouseenter={load_from_text_tool.preload}
+              onfocus={load_from_text_tool.preload}
+              onclick={open_load_from_text}
               variant="secondary"
               size="sm"
               class="border border-amber-500/40"
@@ -730,7 +737,10 @@
     {/snippet}
   </div>
 {/if}
-<LoadFromTextTool bind:open={load_from_text_open} />
+{#if load_from_text_tool.current}
+  {@const LoadFromTextTool = load_from_text_tool.current}
+  <LoadFromTextTool bind:open={load_from_text_open} />
+{/if}
 {#if active_translation_lang_id !== null && active_translation_lang_id !== lang_list_obj.English && is_editing_translation($editing_mode) && !($ai_tool_opened && is_admin)}
   <div class="flex gap-2.5 sm:gap-4">
     <Label class="flex items-center gap-2">
@@ -782,7 +792,11 @@
     </div>
   {:else}
     <div class="space-y-2.5 sm:space-y-4">
-      <AiImageGenerator />
+      {#await import('./ai_image_tool/AIImageGenerator.svelte')}
+        <Skeleton class="h-96 w-full" />
+      {:then AiImageGenerator}
+        <AiImageGenerator.default />
+      {/await}
     </div>
   {/if}
 {/if}

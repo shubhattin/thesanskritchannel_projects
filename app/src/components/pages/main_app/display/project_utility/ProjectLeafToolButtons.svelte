@@ -4,6 +4,7 @@
   import { BiImage } from 'svelte-icons-pack/bi';
   import { RiUserFacesRobot2Line } from 'svelte-icons-pack/ri';
   import { Button } from '$lib/components/ui/button';
+  import { lazyComponent } from '$lib/lazy_component.svelte';
   import { useSession } from '~/lib/auth-client';
   import { ai_tool_opened, editing_mode, image_tool_opened } from '~/state/main_app/state.svelte';
   import { fly, scale } from 'svelte/transition';
@@ -12,6 +13,17 @@
   const session = useSession();
   const is_admin = $derived($session.data?.user.role === 'admin');
   const tools_disabled = $derived($editing_mode !== 'none');
+
+  /** `MainAppPage` renders it; fetching it first means the tool opens straight into its UI. */
+  const ai_image_tool = lazyComponent(
+    () => import('~/components/pages/main_app/ai_image_tool/AIImageGenerator.svelte')
+  );
+
+  async function open_ai_image_tool() {
+    if (tools_disabled || !(await ai_image_tool.load())) return;
+    // Editing may have started while the tool was loading.
+    if (!tools_disabled) $ai_tool_opened = true;
+  }
 
   /** Gate so Svelte intro transitions run after client mount (not skipped on hydrate). */
   let show_buttons = $state(false);
@@ -53,10 +65,9 @@
           class="group h-8 gap-1.5 px-2.5 font-semibold"
           disabled={tools_disabled}
           title="AI Image Generator"
-          onclick={() => {
-            if (tools_disabled) return;
-            $ai_tool_opened = true;
-          }}
+          onmouseenter={ai_image_tool.preload}
+          onfocus={ai_image_tool.preload}
+          onclick={open_ai_image_tool}
         >
           <span
             class="inline-flex origin-center transition-transform duration-200 group-hover:scale-110 group-active:scale-95"

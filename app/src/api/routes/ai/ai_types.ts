@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { AI_TEXT_MODELS, type ai_text_models_type } from './ai_models';
+
+export { DEFAULT_TEXT_AI_MODEL, type ai_text_models_type } from './ai_models';
 
 export const translation_out_schema = z
   .object({
@@ -8,17 +11,7 @@ export const translation_out_schema = z
   .describe(
     'This object will contain the translated text and the index of the shloka to be generated.'
   );
-/** Short names; each maps to a Vercel AI Gateway model ID in `./providers` (TEXT_MODEL_IDS). */
-const AI_TEXT_MODELS = ['gpt-5.2', 'gpt-6-luna', 'gpt-6.3-astra', 'gemini-4-neon'] as const;
-export type ai_text_models_type = (typeof AI_TEXT_MODELS)[number];
-
 export const text_models_enum = z.enum(AI_TEXT_MODELS);
-
-/**
- * Default model for translation work, single and batch, run at low reasoning (client-safe).
- * Must stay an OpenAI model: batch translation sends it to the OpenAI Batch API.
- */
-export const DEFAULT_TEXT_AI_MODEL: ai_text_models_type = 'gpt-6.3-astra';
 
 /** Default model for shloka image-prompt generation (AI Image Generator, single + batch). */
 export const DEFAULT_IMAGE_PROMPT_TEXT_AI_MODEL: ai_text_models_type = 'gemini-4-neon';

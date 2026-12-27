@@ -3,7 +3,6 @@ import { get_script_from_id, type script_list_type } from '@app/state/lang_list'
 import { CACHE, NO_CACHE_PARAMS } from '@app/effect/cache_loaders';
 import { resolveLekhaBySlug } from '@app/effect/lekha_registry';
 import type { SiteLekha } from '@app/db/schema_zod';
-import { renderLekhaMarkdownToHtml } from '@app/lib/carta_markdown/markdown';
 import { DEFAULT_SCRIPT_ID } from '$lib/cookies';
 import { runServerEffect, runServerEffectNullable, runServerEffectOr } from '~/effect/site_runtime';
 import { maybe_transliterate_list } from '$lib/main_text/script-display.server';
@@ -107,6 +106,8 @@ async function build_lekha_entry(
   script_id: number
 ): Promise<LekhaEntryPayload | null> {
   const script = script_from_id(script_id);
+  // The Markdown pipeline is large; the home and list pages import this module without needing it.
+  const { renderLekhaMarkdownToHtml } = await import('@app/lib/carta_markdown/markdown');
   const [fields, html] = await Promise.all([
     transliterate_lekha_fields([row], script_id, maybe_transliterate_list),
     renderLekhaMarkdownToHtml(row.content, {

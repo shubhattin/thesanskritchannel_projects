@@ -1,8 +1,8 @@
 <script lang="ts">
   import { createQuery } from '@tanstack/svelte-query';
   import { Skeleton } from '$lib/components/ui/skeleton';
-  import { APP_SCOPE_IDENTIFIERS } from '~/state/data_types';
-  import { type AppScopeEnum } from '~/state/data_types';
+  import { APP_SCOPE_IDENTIFIERS } from '~/state/app_scopes';
+  import type { AppScopeEnum } from '~/state/data_types';
   import type { Snippet } from 'svelte';
   import { useTRPC } from '~/api/client';
 

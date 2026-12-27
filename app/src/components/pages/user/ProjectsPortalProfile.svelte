@@ -19,7 +19,7 @@
   import { OiLinkExternal16 } from 'svelte-icons-pack/oi';
   import RevokeSessions from './RevokeSessions.svelte';
   import ms from 'ms';
-  import { APP_SCOPE_ID_PROJECT_PORTAL } from '~/state/data_types';
+  import { APP_SCOPE_ID_PROJECT_PORTAL } from '~/state/app_scopes';
 
   const query_client = useQueryClient();
   const trpc = useTRPC();

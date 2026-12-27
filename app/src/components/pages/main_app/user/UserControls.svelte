@@ -18,11 +18,8 @@
   import { cn } from '$lib/utils';
   import { Skeleton } from '$lib/components/ui/skeleton';
   import { goto } from '$app/navigation';
-  import {
-    APP_SCOPE_IDENTIFIERS,
-    APP_SCOPE_ID_PROJECT_PORTAL,
-    type AppScopeEnum
-  } from '~/state/data_types';
+  import { APP_SCOPE_IDENTIFIERS, APP_SCOPE_ID_PROJECT_PORTAL } from '~/state/app_scopes';
+  import type { AppScopeEnum } from '~/state/data_types';
 
   let {
     currentpage = 'home'

@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Cause } from 'effect';
-import { PostHog } from 'posthog-node';
+import type { PostHog } from 'posthog-node';
 import {
   asError,
   attachEffectCause,
@@ -61,10 +61,14 @@ const trackingEnabled = (): boolean => import.meta.env.PROD && posthogKey() !== 
 
 let client: PostHog | undefined;
 
-const getClient = (): PostHog | undefined => {
+/** The SDK loads with the first captured error, so healthy requests never pay for it. */
+const getClient = async (): Promise<PostHog | undefined> => {
   const key = posthogKey();
   if (!import.meta.env.PROD || !key) return undefined;
-  if (!client) client = new PostHog(key, { host: posthogHost() });
+  if (!client) {
+    const { PostHog } = await import('posthog-node');
+    client ??= new PostHog(key, { host: posthogHost() });
+  }
   return client;
 };
 
@@ -95,7 +99,7 @@ const captureEntries = (context: CaptureContext): CaptureEntries => {
 };
 
 const send = async (error: Error, context: CaptureContext): Promise<boolean> => {
-  const posthog = getClient();
+  const posthog = await getClient();
   if (!posthog) return false;
   const { entries, distinctId } = captureEntries(context);
   await posthog.captureExceptionImmediate(error, distinctId, Object.fromEntries(entries));

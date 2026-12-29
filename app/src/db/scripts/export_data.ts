@@ -4,6 +4,7 @@ import { dbMode, take_input } from '~/tools/kry.server';
 import {
   user_project_join,
   user_project_language_join,
+  user_app_scope_join,
   translations,
   media_attachment,
   other,
@@ -24,6 +25,7 @@ import {
 import {
   UserProjectJoinSchemaZod,
   UserProjectLanguageJoinSchemaZod,
+  UserAppScopeJoinSchemaZod,
   TranslationSchemaZod,
   TextSchemaZod,
   MediaAttachmentSchemaZod,
@@ -84,7 +86,8 @@ const main = async () => {
       ai_batch_responses: AiBatchResponsesSchemaZod.array().optional().default([]),
       text_image_assets_join: TextImageAssetsJoinSchemaZod.array().optional().default([]),
       agent_chats: AgentChatsSchemaZod.array().optional().default([]),
-      agent_messages: AgentMessagesSchemaZod.array().optional().default([])
+      agent_messages: AgentMessagesSchemaZod.array().optional().default([]),
+      user_app_scope_join: UserAppScopeJoinSchemaZod.array().optional().default([])
     })
     .parse(JSON.parse((await readFile(`./out/${in_file_name}`)).toString()));
 
@@ -102,6 +105,7 @@ const main = async () => {
       await tx.delete(media_attachment);
       await tx.delete(user_project_join);
       await tx.delete(user_project_language_join);
+      await tx.delete(user_app_scope_join);
       await tx.delete(project_paths);
       await tx.delete(project_redirects);
       await tx.delete(site_lekha_redirects);
@@ -216,6 +220,19 @@ const main = async () => {
         chalk.red('✗ Error while inserting user_project_language_join:'),
         chalk.yellow(e)
       );
+    }
+
+    // resetting user_app_scope_join
+    try {
+      if (data.user_app_scope_join.length > 0) {
+        await tx.insert(user_app_scope_join).values(data.user_app_scope_join);
+      }
+      console.log(
+        chalk.green('✓ Successfully added values into table'),
+        chalk.blue('`user_app_scope_join`')
+      );
+    } catch (e) {
+      console.log(chalk.red('✗ Error while inserting user_app_scope_join:'), chalk.yellow(e));
     }
 
     // resetting texts

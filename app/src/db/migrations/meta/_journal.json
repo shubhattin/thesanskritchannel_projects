@@ -148,6 +148,13 @@
       "when": 1793072340920,
       "tag": "0020_tired_overlord",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798568536261,
+      "tag": "0021_clumsy_dragon_man",
+      "breakpoints": true
     }
   ]
 }

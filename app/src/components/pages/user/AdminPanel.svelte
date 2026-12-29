@@ -29,9 +29,6 @@
         id: string;
         name: string;
         role: string | null;
-        app_scopes: {
-          scope: string;
-        }[];
       }[];
       const res = await fetch_get(`${PUBLIC_BETTER_AUTH_URL}/api/user/list_users`, {
         params: {
@@ -41,7 +38,7 @@
       });
       if (!res.ok) return [];
       // SAFETY: /api/user/list_users is the better-auth admin list endpoint; its rows carry
-      // exactly the email/id/name/role/app_scopes fields declared in res_type above.
+      // the email/id/name/role fields declared in res_type above.
       const users = (await res.json()) as res_type;
       return users;
     },

@@ -23,12 +23,10 @@ export const protectedProcedure = publicProcedure.use(async function isAuthed({
 
 /** For Projects Portal */
 export const protectedAppScopeProcedure_ProjectsPortal = protectedProcedure.use(
-  async function hasAppScope({ next, ctx: { user, cookie } }) {
+  async function hasAppScope({ next, ctx: { user } }) {
     const is_current_app_scope =
       user.role !== 'admin'
-        ? await runServerEffect(
-            get_user_app_scope_status(user.id, APP_SCOPE_ID_PROJECT_PORTAL, cookie)
-          )
+        ? await runServerEffect(get_user_app_scope_status(user.id, APP_SCOPE_ID_PROJECT_PORTAL))
         : true;
     if (!is_current_app_scope)
       throw new TRPCError({
@@ -44,11 +42,11 @@ export const protectedAppScopeProcedure_ProjectsPortal = protectedProcedure.use(
 /** For Lekha Portal */
 export const protectedAppScopeProcedure_Lekha = protectedProcedure.use(async function hasAppScope({
   next,
-  ctx: { user, cookie }
+  ctx: { user }
 }) {
   const is_current_app_scope =
     user.role !== 'admin'
-      ? await runServerEffect(get_user_app_scope_status(user.id, APP_SCOPE_ID_LEKHA, cookie))
+      ? await runServerEffect(get_user_app_scope_status(user.id, APP_SCOPE_ID_LEKHA))
       : true;
   if (!is_current_app_scope)
     throw new TRPCError({

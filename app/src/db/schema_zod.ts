@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   user_project_join,
   user_project_language_join,
+  user_app_scope_join,
   translations,
   texts,
   media_attachment,
@@ -25,6 +26,7 @@ import { agent_model_id_schema } from '~/agents/models';
 
 export const UserProjectJoinSchemaZod = createSelectSchema(user_project_join);
 export const UserProjectLanguageJoinSchemaZod = createSelectSchema(user_project_language_join);
+export const UserAppScopeJoinSchemaZod = createSelectSchema(user_app_scope_join);
 
 export const TranslationSchemaZod = createSelectSchema(translations, {
   updated_at: z.coerce.date().optional().nullable()

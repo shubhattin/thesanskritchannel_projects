@@ -18,6 +18,8 @@ import { relations } from 'drizzle-orm';
 import type { BatchMetadata } from '~/utils/types/ai_batch_metadata';
 import type { AgentModelId } from '~/agents/models';
 import type { AgentMessageMetadata, AgentUIMessage } from '~/agents/ui_message';
+// Relative (not `~`) because drizzle-kit loads this file and only type imports may use the alias.
+import { APP_SCOPE_ID_LEKHA, APP_SCOPE_ID_PROJECT_PORTAL } from '../state/app_scopes';
 
 export const projects = pgTable('projects', {
   id: serial().primaryKey(),
@@ -329,6 +331,21 @@ export const user_project_language_join = pgTable(
     language_id: integer().notNull()
   },
   (table) => [primaryKey({ columns: [table.user_id, table.project_id, table.language_id] })]
+);
+
+export const APP_SCOPE_LIST = [APP_SCOPE_ID_PROJECT_PORTAL, APP_SCOPE_ID_LEKHA] as const;
+export const app_scope_enum = pgEnum('app_scope', APP_SCOPE_LIST);
+/**
+ * Which app areas (Projects Portal, Lekha) a non-admin user may use; admins bypass it.
+ * `user_id` is a tsc-users id, so there is no FK (same as `user_project_join`).
+ */
+export const user_app_scope_join = pgTable(
+  'user_app_scope_join',
+  {
+    user_id: text().notNull(),
+    scope: app_scope_enum().notNull()
+  },
+  (table) => [primaryKey({ columns: [table.user_id, table.scope] })]
 );
 
 // relations

@@ -47,7 +47,11 @@ export const TABLE_NOTES = new Map<string, string>([
     'user_project_join',
     'Which non-admin users may edit which project. user_id = Better Auth user id'
   ],
-  ['user_project_language_join', 'Which translation languages a user may edit in a project']
+  ['user_project_language_join', 'Which translation languages a user may edit in a project'],
+  [
+    'user_app_scope_join',
+    'Which app areas (projects_portal, lekha) a non-admin user may use. Admins bypass it'
+  ]
 ]);
 
 /** Tables the agent does not need to know about. */

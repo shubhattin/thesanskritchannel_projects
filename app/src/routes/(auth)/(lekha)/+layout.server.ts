@@ -3,15 +3,14 @@ import { get_user_app_scope_status } from '~/utils/auth/app_scope_utils.server';
 import { APP_SCOPE_ID_LEKHA } from '~/state/app_scopes';
 import { runServerEffect } from '~/effect/app_runtime.server';
 
-export const load: LayoutServerLoad = async ({ parent, request }) => {
+export const load: LayoutServerLoad = async ({ parent }) => {
   const { user_info } = await parent();
   if (user_info!.role === 'admin')
     return {
       is_lekha_scope_allowed: true
     };
-  const cookie = request.headers.get('cookie') ?? '';
   const is_current_app_scope = await runServerEffect(
-    get_user_app_scope_status(user_info!.id, APP_SCOPE_ID_LEKHA, cookie)
+    get_user_app_scope_status(user_info!.id, APP_SCOPE_ID_LEKHA)
   );
   return {
     is_lekha_scope_allowed: is_current_app_scope
